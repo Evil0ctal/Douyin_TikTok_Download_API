@@ -7,10 +7,10 @@ license = { text = "Apache-2.0" }
 authors = [{ name = "Evil0ctal" }]
 
 dependencies = [
-    "fastapi>=0.162.0",
+    "fastapi>=0.165.0",
     "uvicorn[standard]>=0.54.0",
-    "pydantic>=2.14.2",
-    "pydantic-settings>=2.16.2",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.3",
     "sqlalchemy[asyncio]>=2.1.6",
     "asyncpg>=0.32.0",
     "alembic>=1.20.1",
@@ -20,18 +20,18 @@ dependencies = [
     "structlog>=24.4",
     "cryptography>=50.0.2",
     "argon2-cffi>=23.1",
-    "typer>=0.27.3",
+    "typer>=0.29.3",
     "rich>=13.7",
     "mcp>=2.3.0",
-    "python-multipart>=0.0.20",
+    "python-multipart>=0.0.34",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=9.2.0",
-    "pytest-asyncio>=1.4.1",
+    "pytest-asyncio>=1.5.0",
     "pytest-cov>=6.0",
-    "ruff>=0.17.3",
+    "ruff>=0.17.6",
     "mypy>=2.4.1",
     "types-redis",
 ]
