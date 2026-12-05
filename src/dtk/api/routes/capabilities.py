@@ -1,16 +1,17 @@
 """Which operations each platform serves, for a client that has to know first.
 
 The platforms are not symmetric past the core five, and the only answer a
-caller had was to ask and be refused: a Bilibili author's likes come back as
-``UNSUPPORTED_CONTENT``, and so do six other endpoints the console's workbench
-listed for every platform alike. Seven refusals is a poor way to learn a table.
+caller had was to ask and be refused: a Douyin keyword search comes back as
+``UNSUPPORTED_CONTENT``, and so did other endpoints the console's workbench
+listed for every platform alike. A refusal per row is a poor way to learn a
+table.
 
 The table already exists - :data:`dtk.worker.registry.ENDPOINTS`, the same one
 :func:`dtk.api.routes.content.supported` checks before it refuses - so this
 publishes it rather than restating it. ``GET /api/v1/admin/endpoints/health``
 looked like it already did, and does not: it walks each adapter's own endpoint
-table, which also holds the internal calls no route serves (Bilibili's stream
-lookup, every platform's session check), and it costs two Redis reads per row
+table, which also holds the internal calls no route serves (every platform's
+session check), and it costs two Redis reads per row
 to answer a question that never changes while the process runs.
 
 Open to every role including the demo account, and to any key: what a platform

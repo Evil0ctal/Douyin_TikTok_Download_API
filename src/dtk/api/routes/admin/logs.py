@@ -138,8 +138,8 @@ async def list_request_log(
     everything reads exactly like a filter that found everything.
 
     ``proxy_id`` answers the question the identity filter could not: which
-    egress a platform is refusing. A Bilibili 412 is a verdict on an address,
-    not on a cookie, and every identity behind one proxy shares the address.
+    egress a platform is refusing. A refusal by address is a verdict on the
+    egress, not on a cookie, and every identity behind one proxy shares it.
     """
     rows = await RequestLogRepository(request.state.db).list_recent(
         since=datetime.now(UTC) - timedelta(minutes=minutes),

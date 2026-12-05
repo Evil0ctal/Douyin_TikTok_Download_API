@@ -84,11 +84,9 @@ def diagnose(
             ctx.settings.transcriber_url, token=ctx.settings.transcriber_token
         )
         # Chosen as the console chooses it. Always Douyin, an instance that only
-        # keeps Bilibili identities - any instance without the browser - failed
-        # the smoke step about a platform it was never meant to serve.
-        smoke_platform = platform or await choose_smoke_platform(
-            ctx.session, browser=rpc.configured
-        )
+        # keeps TikTok identities failed the smoke step about a platform it was
+        # never meant to serve.
+        smoke_platform = platform or await choose_smoke_platform(ctx.session)
         async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as http:
             diagnose_ctx = DiagnoseContext(
                 session=ctx.session,

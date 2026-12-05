@@ -98,8 +98,8 @@ ROOM_ID_QUERY = Query(
     min_length=1,
     max_length=64,
     description=(
-        "The room, as an alternative to url: the number in a live.douyin.com or "
-        "live.bilibili.com link, or on TikTok the @handle of the account broadcasting."
+        "The room, as an alternative to url: the number in a live.douyin.com link, or "
+        "on TikTok the @handle of the account broadcasting."
     ),
 )
 
@@ -124,10 +124,7 @@ LIVE_IDS_QUERY = Query(
 
 TRENDING_BOARD_QUERY = Query(
     default=TrendingBoard.HOT,
-    description=(
-        "Which board: hot (the default), entertainment, society or challenge. Douyin has "
-        "all four; Bilibili has hot alone and refuses the others."
-    ),
+    description=("Which board: hot (the default), entertainment, society or challenge."),
 )
 
 #: Platforms whose live room is named by its owner's @handle rather than
@@ -196,19 +193,17 @@ async def video_related(
     what the platform's own player lists next to the post: a recommendation,
     so the same request can answer differently a minute later.
 
-    All three platforms answer a post id that does not exist with a full batch
+    Both platforms answer a post id that does not exist with a full batch
     of unrelated posts, so an answer here is no evidence that the post exists;
     `/video` is the call that says so.
 
     **Parameters**
 
-    - `platform` - `douyin`, `tiktok` or `bilibili`.
+    - `platform` - `douyin` or `tiktok`.
     - `url` - a link to the post.
-    - `aweme_id` - the post id, if you already have it: a Bilibili bvid on
-      Bilibili.
+    - `aweme_id` - the post id, if you already have it.
     - `count` - how many to ask for. Douyin answers at most 10 whatever is
-      asked and Bilibili always 40; TikTok returns about as many as asked, up
-      to 35.
+      asked; TikTok returns about as many as asked, up to 35.
     - `include_raw`, `wait`, `proxy`, `identity`, `refresh`, `explain` - as on
       the other list endpoints. A repeat inside `cache.list_ttl` (5 minutes by
       default) is answered from the cache.
@@ -216,7 +211,7 @@ async def video_related(
     **Returns**
 
     A page of posts in the same shape as `/user/posts`. It is always the last
-    page: none of the three pages this list in a way a caller could follow.
+    page: neither platform pages this list in a way a caller could follow.
     """
     authorize(principal, platform)
     endpoint = supported(platform, Operation.RELATED_POSTS)
@@ -261,7 +256,7 @@ async def music(
 
     **Parameters**
 
-    - `platform` - `douyin` or `tiktok`. Bilibili answers `UNSUPPORTED_CONTENT`.
+    - `platform` - `douyin` or `tiktok`.
     - `url` - a link to the sound's page.
     - `music_id` - the sound's id.
     - `include_raw`, `wait`, `proxy`, `identity`, `refresh`, `explain` - as on
@@ -386,7 +381,7 @@ async def hashtag(
 
     **Parameters**
 
-    - `platform` - `douyin` or `tiktok`. Bilibili answers `UNSUPPORTED_CONTENT`.
+    - `platform` - `douyin` or `tiktok`.
     - `url` - a link to the hashtag's page.
     - `hashtag_id` - the hashtag's numeric id.
     - `name` - TikTok only: the hashtag's name.
@@ -548,21 +543,16 @@ async def user_mixes(
 ) -> Any:
     """One page of the series an author has published.
 
-    Douyin calls them mixes, TikTok playlists and Bilibili seasons; each is
-    a set of the author's own posts in order, and its `mix_id` is what
-    `/mix/posts` takes. A guest identity reads all three.
-
-    Bilibili's space lists its older "series" beside the seasons. A series is
-    a different id that `/mix/posts` cannot read, so only the seasons come
-    back; the paging still counts the series, so the last page can be empty.
+    Douyin calls them mixes and TikTok playlists; each is a set of the
+    author's own posts in order, and its `mix_id` is what `/mix/posts` takes.
+    A guest identity reads both.
 
     **Parameters**
 
-    - `platform` - `douyin`, `tiktok` or `bilibili`.
+    - `platform` - `douyin` or `tiktok`.
     - `url` - a link to the author's profile.
-    - `sec_user_id` - the author's stable id: `secUid` on TikTok, the numeric
-      `mid` on Bilibili. A TikTok link names an @handle, which is looked up
-      first.
+    - `sec_user_id` - the author's stable id: `secUid` on TikTok. A TikTok
+      link names an @handle, which is looked up first.
     - `cursor` - the cursor returned by the previous page. Omit it for the
       first page; a response with no cursor is the last page.
     - `count` - series per page.
@@ -617,8 +607,8 @@ async def live(
 
     Identify it by **one** of `url`, `room_id` or `live_id`. A room is
     addressed the way its link addresses it: Douyin's
-    `live.douyin.com/<web_rid>`, TikTok's `/@<handle>/live`, Bilibili's
-    `live.bilibili.com/<room>`. A Douyin app share link names the broadcast
+    `live.douyin.com/<web_rid>`, TikTok's `/@<handle>/live`. A Douyin app
+    share link names the broadcast
     instead, by its own id, and is answered the same way: so is `live_id`,
     the id a room answer hands back while the room is on.
 
@@ -628,12 +618,12 @@ async def live(
 
     **Parameters**
 
-    - `platform` - `douyin`, `tiktok` or `bilibili`.
+    - `platform` - `douyin` or `tiktok`.
     - `url` - a link to the room.
-    - `room_id` - the number in a Douyin or Bilibili live link, or the
-      TikTok account's @handle.
-    - `live_id` - Douyin and TikTok: the broadcast's own id, a new one each
-      time the room goes on air. Bilibili numbers a room once and has none.
+    - `room_id` - the number in a Douyin live link, or the TikTok account's
+      @handle.
+    - `live_id` - the broadcast's own id, a new one each time the room goes
+      on air.
     - `include_raw`, `wait`, `proxy`, `identity`, `refresh`, `explain` - as on
       `/video`. A repeat inside `cache.list_ttl` (5 minutes by default) is
       answered from the cache; pass `refresh` to see whether a room has just
@@ -646,8 +636,7 @@ async def live(
     `started_at` where the platform states it, and `streams`: one entry per
     protocol (`flv` or `hls`) and quality, in the platform's own quality
     names. However the room was asked for, `room_id` is what its web link
-    carries. Bilibili's `viewer_count` is the "watched" figure it prints, not
-    who is in the room now. A room nobody has is `NOT_FOUND`.
+    carries. A room nobody has is `NOT_FOUND`.
     """
     authorize(principal, platform)
     if not url and not room_id and not live_id:
@@ -726,7 +715,7 @@ async def live_status(
 
     **Parameters**
 
-    - `platform` - `douyin` or `tiktok`. Bilibili answers `UNSUPPORTED_CONTENT`.
+    - `platform` - `douyin` or `tiktok`.
     - `live_ids` - the broadcasts, comma-separated: the `live_id` a `/live`
       answer carries while its room is on. Repeats are asked about once.
     - `include_raw`, `wait`, `proxy`, `identity`, `refresh`, `explain` - as on
@@ -788,7 +777,7 @@ async def live_ranking(
 
     **Parameters**
 
-    - `platform` - `douyin`. TikTok and Bilibili answer `UNSUPPORTED_CONTENT`.
+    - `platform` - `douyin`. TikTok answers `UNSUPPORTED_CONTENT`.
     - `live_id` - the broadcast: the `live_id` a `/live` answer carries while
       its room is on air.
     - `include_raw`, `wait`, `proxy`, `identity`, `refresh`, `explain` - as on
@@ -842,9 +831,9 @@ async def trending(
 
     **Parameters**
 
-    - `platform` - `douyin` or `bilibili`. TikTok answers `UNSUPPORTED_CONTENT`.
-    - `board` - Douyin's four: `hot`, `entertainment`, `society`,
-      `challenge`. Bilibili's hot search is `hot`, the default.
+    - `platform` - `douyin`. TikTok answers `UNSUPPORTED_CONTENT`.
+    - `board` - Douyin's four: `hot` (the default), `entertainment`,
+      `society`, `challenge`.
     - `include_raw`, `wait`, `proxy`, `identity`, `refresh`, `explain` - as on
       the other list endpoints. The boards are the same for everyone, so a
       repeat inside `cache.list_ttl` (5 minutes by default) is free.
@@ -857,9 +846,6 @@ async def trending(
     """
     authorize(principal, platform)
     endpoint = supported(platform, Operation.TRENDING)
-    # The builder knows which boards its platform has, and asking it here
-    # turns Bilibili's `board=society` into a 400 rather than a failed task.
-    get_adapter(platform).endpoints[endpoint].build_params(board=board.value)
     return await operations.submit_and_wait(
         request,
         principal,
@@ -936,8 +922,6 @@ async def search_posts(
     **What a guest identity gets differs by platform**, and the capability
     table (`GET /api/v1/system/capabilities`) says so per endpoint:
 
-    - **Bilibili** pages its video search for a guest, up to the 50 pages it
-      ever offers.
     - **TikTok** gives a guest a thin first page and nothing after it, so a
       signed-in identity is used when the pool has one and is needed for every
       later page.
@@ -950,11 +934,11 @@ async def search_posts(
 
     **Parameters**
 
-    - `platform` - `tiktok` or `bilibili`.
+    - `platform` - `tiktok`. Douyin answers `UNSUPPORTED_CONTENT`.
     - `keyword` - what to search for.
     - `cursor` - the cursor returned by the previous page. Omit it for the
       first page; a response with no cursor is the last page.
-    - `count` - posts per page: up to 35 on TikTok, 20 on Bilibili.
+    - `count` - posts per page, up to 35.
     - `include_raw`, `wait`, `proxy`, `identity`, `refresh`, `explain` - as on
       the other list endpoints. A repeat inside `cache.list_ttl` (5 minutes by
       default) is answered from the cache.
@@ -962,9 +946,7 @@ async def search_posts(
     **Returns**
 
     A page of posts in the same shape as `/user/posts`, plus the cursor for
-    the next page. A Bilibili hit is what the search page shows of a video -
-    title, uploader, counts and cover, with the highlighting taken out - and
-    no stream; `/video` has that.
+    the next page.
     """
     return await _search(
         request,
@@ -1004,13 +986,13 @@ async def search_users(
 ) -> Any:
     """One page of the accounts a keyword finds.
 
-    Bilibili pages it for a guest identity; TikTok answers a guest's first
-    page in full and no later one, and answers ten a page whatever `count`
-    asks. Douyin is not offered, for the reason `/search/posts` gives.
+    TikTok answers a guest's first page in full and no later one, and answers
+    ten a page whatever `count` asks. Douyin is not offered, for the reason
+    `/search/posts` gives.
 
     **Parameters**
 
-    - `platform` - `tiktok` or `bilibili`.
+    - `platform` - `tiktok`. Douyin answers `UNSUPPORTED_CONTENT`.
     - `keyword`, `cursor`, `count`, `include_raw`, `wait`, `proxy`, `identity`,
       `refresh`, `explain` - as on `/search/posts`.
 

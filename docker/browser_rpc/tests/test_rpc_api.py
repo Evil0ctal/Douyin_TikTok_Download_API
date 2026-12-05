@@ -52,7 +52,7 @@ class TestMintEndpoint:
         assert body["platform_hint"] == "Win32"
 
     async def test_rejects_an_unknown_platform(self, client: httpx.AsyncClient) -> None:
-        response = await client.post("/rpc/mint", json={"platform": "bilibili"})
+        response = await client.post("/rpc/mint", json={"platform": "myspace"})
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "invalid_request"
 
@@ -343,8 +343,8 @@ class TestPlatformParity:
         # Two enums, one wire format. They are separate because browser-rpc
         # ships as its own image, so nothing but a test keeps them aligned.
         # Against the platforms the application routes here, not all of them:
-        # Bilibili signs natively and must never reach browser-rpc, and
-        # comparing with the whole enum failed from the day it was added.
+        # a platform that signs natively must never reach browser-rpc, and
+        # comparing with the whole enum would fail the day one is added.
         assert {p.value for p in Platform} == {p.value for p in dtk_signing_base.RPC_PLATFORMS}
 
 

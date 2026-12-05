@@ -5,13 +5,13 @@
  * the top of it, and because nothing here renders: it is the description of the
  * API the form is generated from, and the rules for reading it per platform.
  *
- * The platforms are not one API with three hosts. Past the core five they serve
+ * The platforms are not one API with two hosts. Past the core five they serve
  * different endpoints, name their ids differently, page in different sizes and
  * answer some endpoints only about the identity asking. The catalogue used to
  * describe Douyin and leave the reader to find the rest out from refusals: a
- * Bilibili reader saw seven endpoints that answer UNSUPPORTED_CONTENT, Douyin
- * placeholders on every field, and a page size of 50 the platform refuses above
- * 20. Everything below that varies by platform says so.
+ * TikTok reader saw Douyin placeholders on every field and a page size of 50
+ * the platform refuses above 35. Everything below that varies by platform says
+ * so.
  */
 
 import { API_V1, paths } from '@/lib/endpoints'
@@ -47,8 +47,7 @@ export interface ParamDef {
   placeholder?: PerPlatform<string>
   min?: number
   /** The page size used to be capped at 50 everywhere, which TikTok refuses
-   *  above 35 and Bilibili above 20 - so the form passed a value the API then
-   *  answered with a 400. */
+   *  above 35 - so the form passed a value the API then answered with a 400. */
   max?: PerPlatform<number>
   defaultValue?: string
   /** A `choice` parameter's values. Leaving it unset sends nothing: the API's own default. */
@@ -81,12 +80,6 @@ export interface EndpointDef {
   path: (platform: Platform) => string
   /** Scheduler endpoint suffix used to look health up, or null for the front door. */
   operation: string | null
-  /**
-   * The operation a given form actually calls, when a parameter decides it.
-   * The popular boards are four upstream operations behind one path, each
-   * with its own circuit; the health shown has to be the board's own.
-   */
-  operationFor?: (values: Readonly<Record<string, string>>) => string
   platformScoped: boolean
   /**
    * Platforms known to serve this without asking. The capability table is the
@@ -117,9 +110,8 @@ export function forPlatform<T>(value: PerPlatform<T> | undefined, platform: Plat
  * Placeholders show the shape of an id; these have to work, because a reader
  * pressing the button is asking "show me one call that succeeds". Douyin's and
  * TikTok's posts are the ones the README has always used, Douyin's author is
- * the account v4's reference used, TikTok's author is the public profile the
- * signing example already names, and Bilibili's are the video and the space the
- * README and the user guide use (`BV1xx411c7mD`, `space.bilibili.com/2`).
+ * the account v4's reference used, and TikTok's author is the public profile
+ * the signing example already names.
  *
  * Authors are filled in as an id rather than a link. A TikTok profile link
  * names an @handle, which only the profile lookup accepts; every author list
@@ -139,30 +131,22 @@ export const EXAMPLES: Readonly<Record<Platform, PlatformExample>> = {
     postUrl: 'https://www.tiktok.com/@evil0ctal/video/7156033831819037994',
     authorId: 'MS4wLjABAAAAqB08cUbXaDWqbD6MCga2RbGTuhfO2EsHayBYx08NDrN7IE3jQuRDNNN6YwyfH6_6',
   },
-  bilibili: {
-    postUrl: 'https://www.bilibili.com/video/BV1xx411c7mD',
-    authorId: '2',
-  },
 }
 
 const POST_URL_PLACEHOLDER: Readonly<Record<Platform, string>> = {
   douyin: 'https://www.douyin.com/video/7300000000000000000',
   tiktok: 'https://www.tiktok.com/@user/video/7300000000000000000',
-  bilibili: 'https://www.bilibili.com/video/BV1xx411c7mD',
 }
 
 const PROFILE_URL_PLACEHOLDER: Readonly<Record<Platform, string>> = {
   douyin: 'https://www.douyin.com/user/MS4wLjABAAAA…',
   tiktok: 'https://www.tiktok.com/@user',
-  bilibili: 'https://space.bilibili.com/2',
 }
 
-/** A share link where the platform has one; Bilibili's b23.tv codes are
- *  opaque, so its canonical link shows the shape better. */
+/** A short share link: what the share sheet hands over, and what /parse follows. */
 const SHARE_LINK_PLACEHOLDER: Readonly<Record<Platform, string>> = {
   douyin: 'https://v.douyin.com/iRNBho6G/',
   tiktok: 'https://www.tiktok.com/t/ZTR9nkkmL/',
-  bilibili: 'https://www.bilibili.com/video/BV1xx411c7mD',
 }
 
 /* -------------------------------------------------------------------------- */
@@ -258,37 +242,26 @@ const SEC_UID_PARAM: ParamDef = {
   where: 'query',
   section: 'target',
   oneOf: 'target',
-  // A placeholder of "2" read as a filled-in value; a longer number reads as
-  // the shape of a mid.
-  placeholder: { douyin: 'MS4wLjABAAAA…', tiktok: 'MS4wLjABAAAA…', bilibili: '12345678' },
-  descriptions: {
-    tiktok: 'playground.paramFor.tiktok.sec_user_id',
-    bilibili: 'playground.paramFor.bilibili.sec_user_id',
-  },
+  // eslint-disable-next-line local/no-untranslated-text -- the shape of an id, the same in any language
+  placeholder: 'MS4wLjABAAAA…',
+  descriptions: { tiktok: 'playground.paramFor.tiktok.sec_user_id' },
 }
 const PROFILE_URL_PARAM: ParamDef = {
   ...URL_PARAM,
   placeholder: PROFILE_URL_PLACEHOLDER,
   descriptions: { tiktok: 'playground.paramFor.tiktok.profileUrl' },
 }
-//? Douyin's listcollection takes no author at all; see ParamDef.platforms.
+//? Folders and bookmarks: TikTok is asked about an author, Douyin about the
+//? session - its listcollection takes no author at all; see ParamDef.platforms.
 const TIKTOK_ONLY_PROFILE_URL_PARAM: ParamDef = { ...PROFILE_URL_PARAM, platforms: ['tiktok'] }
 const TIKTOK_ONLY_SEC_UID_PARAM: ParamDef = { ...SEC_UID_PARAM, platforms: ['tiktok'] }
-//? Folders: TikTok and Bilibili are asked about an author, Douyin about the session.
-const FOLDER_OWNER_URL_PARAM: ParamDef = { ...PROFILE_URL_PARAM, platforms: ['tiktok', 'bilibili'] }
-const FOLDER_OWNER_SEC_UID_PARAM: ParamDef = { ...SEC_UID_PARAM, platforms: ['tiktok', 'bilibili'] }
 const AWEME_ID_PARAM: ParamDef = {
   name: 'aweme_id',
   kind: 'text',
   where: 'query',
   section: 'target',
   oneOf: 'target',
-  placeholder: {
-    douyin: '7300000000000000000',
-    tiktok: '7300000000000000000',
-    bilibili: 'BV1xx411c7mD',
-  },
-  descriptions: { bilibili: 'playground.paramFor.bilibili.aweme_id' },
+  placeholder: '7300000000000000000',
 }
 const COLLECTION_ID_PARAM: ParamDef = {
   name: 'collection_id',
@@ -324,65 +297,13 @@ const ENVELOPE_PARAMS: readonly ParamDef[] = [
   EXPLAIN_PARAM,
 ]
 const PAGE_PARAMS: readonly ParamDef[] = [CURSOR_PARAM, COUNT_PARAM]
-//? Bilibili only: which part of a video uploaded in several. A link's ?p= says the same.
-const PART_PARAM: ParamDef = {
-  name: 'part',
-  kind: 'number',
-  where: 'query',
-  section: 'target',
-  min: 1,
-  max: 1000,
-  platforms: ['bilibili'],
-}
-//? Bilibili only: Douyin and TikTok rank comments their own way and refuse `new`.
-const SORT_PARAM: ParamDef = {
-  name: 'sort',
-  kind: 'choice',
-  where: 'query',
-  section: 'paging',
-  choices: ['hot', 'new'],
-  platforms: ['bilibili'],
-}
-
-/**
- * Bilibili's front-page lists. Four upstream operations behind one path, each
- * with its own circuit, so the board decides which health row is this call's.
- */
-const BOARD_OPERATIONS: Readonly<Record<string, string>> = {
-  hot: 'popular',
-  weekly: 'popular_weekly',
-  precious: 'popular_precious',
-  rank: 'ranking',
-}
-const BOARD_PARAM: ParamDef = {
-  name: 'board',
-  kind: 'choice',
-  where: 'query',
-  section: 'target',
-  choices: Object.keys(BOARD_OPERATIONS),
-}
-/** The same wire name, meaning three different things depending on the board. */
-const BOARD_CURSOR_PARAM: ParamDef = {
-  ...CURSOR_PARAM,
-  descriptionKey: 'playground.param.boardCursor',
-}
-/** Read by `hot` alone: the other boards come back 50, 100 or so at a time. */
-const BOARD_COUNT_PARAM: ParamDef = {
-  ...COUNT_PARAM,
-  descriptionKey: 'playground.param.boardCount',
-}
-
-/** Read by Douyin and TikTok only: Bilibili answers no sound and no hashtag. */
-const SOUND_PLATFORMS: readonly Platform[] = ['douyin', 'tiktok']
 
 //? A sound's page. TikTok's link carries the title before the id; only the id is read.
 const MUSIC_URL_PARAM: ParamDef = {
   ...URL_PARAM,
-  platforms: SOUND_PLATFORMS,
   placeholder: {
     douyin: 'https://www.douyin.com/music/7300000000000000000',
     tiktok: 'https://www.tiktok.com/music/original-sound-7300000000000000000',
-    bilibili: '',
   },
   descriptionKey: 'playground.param.musicUrl',
 }
@@ -392,7 +313,6 @@ const MUSIC_ID_PARAM: ParamDef = {
   where: 'query',
   section: 'target',
   oneOf: 'target',
-  platforms: SOUND_PLATFORMS,
   placeholder: '7300000000000000000',
 }
 //? A Douyin hashtag link numbers it; a TikTok tag link names it.
@@ -401,7 +321,6 @@ const HASHTAG_URL_PARAM: ParamDef = {
   placeholder: {
     douyin: 'https://www.douyin.com/hashtag/1592544802272436',
     tiktok: 'https://www.tiktok.com/tag/fyp',
-    bilibili: '',
   },
   descriptionKey: 'playground.param.hashtagUrl',
 }
@@ -438,7 +357,6 @@ const LIVE_URL_PARAM: ParamDef = {
   placeholder: {
     douyin: 'https://live.douyin.com/615171448842',
     tiktok: 'https://www.tiktok.com/@user/live',
-    bilibili: 'https://live.bilibili.com/173551',
   },
   descriptionKey: 'playground.param.liveUrl',
 }
@@ -448,19 +366,18 @@ const ROOM_ID_PARAM: ParamDef = {
   where: 'query',
   section: 'target',
   oneOf: 'target',
-  placeholder: { douyin: '615171448842', tiktok: 'user', bilibili: '173551' },
+  placeholder: { douyin: '615171448842', tiktok: 'user' },
   descriptions: { tiktok: 'playground.paramFor.tiktok.room_id' },
 }
 /** The broadcast's own id: what a Douyin app share link carries and what a
- *  room answer hands back as live_id. Bilibili numbers a room once. */
+ *  room answer hands back as live_id. */
 const LIVE_ID_PARAM: ParamDef = {
   name: 'live_id',
   kind: 'text',
   where: 'query',
   section: 'target',
   oneOf: 'target',
-  platforms: ['douyin', 'tiktok'],
-  placeholder: { douyin: '7300000000000000101', tiktok: '7400000000000000101', bilibili: '' },
+  placeholder: { douyin: '7300000000000000101', tiktok: '7400000000000000101' },
 }
 /** The same id, as the one thing a ranking is asked by. */
 const RANKING_LIVE_ID_PARAM: ParamDef = {
@@ -470,7 +387,7 @@ const RANKING_LIVE_ID_PARAM: ParamDef = {
   section: 'target',
   required: true,
   platforms: ['douyin'],
-  placeholder: { douyin: '7300000000000000101', tiktok: '', bilibili: '' },
+  placeholder: { douyin: '7300000000000000101', tiktok: '' },
   descriptionKey: 'playground.param.rankingLiveId',
 }
 const LIVE_IDS_PARAM: ParamDef = {
@@ -482,7 +399,6 @@ const LIVE_IDS_PARAM: ParamDef = {
   placeholder: {
     douyin: '7300000000000000101,7300000000000000102',
     tiktok: '7400000000000000101,7400000000000000102',
-    bilibili: '',
   },
 }
 const TRENDING_BOARD_PARAM: ParamDef = {
@@ -530,16 +446,6 @@ export const CATALOG: readonly EndpointDef[] = [
     operation: 'content_detail',
     platformScoped: true,
     example: 'post',
-    params: [URL_PARAM, AWEME_ID_PARAM, PART_PARAM, ...ENVELOPE_PARAMS],
-  },
-  {
-    id: 'parts',
-    method: 'GET',
-    path: (platform) => `${API_V1}/${platform}/video/parts`,
-    operation: 'content_parts',
-    platformScoped: true,
-    platforms: ['bilibili'],
-    example: 'post',
     params: [URL_PARAM, AWEME_ID_PARAM, ...ENVELOPE_PARAMS],
   },
   {
@@ -549,7 +455,7 @@ export const CATALOG: readonly EndpointDef[] = [
     operation: 'comments',
     platformScoped: true,
     example: 'post',
-    params: [URL_PARAM, AWEME_ID_PARAM, ...PAGE_PARAMS, SORT_PARAM, ...ENVELOPE_PARAMS],
+    params: [URL_PARAM, AWEME_ID_PARAM, ...PAGE_PARAMS, ...ENVELOPE_PARAMS],
   },
   {
     id: 'replies',
@@ -608,8 +514,8 @@ export const CATALOG: readonly EndpointDef[] = [
     platformScoped: true,
     example: 'author',
     params: [
-      FOLDER_OWNER_URL_PARAM,
-      FOLDER_OWNER_SEC_UID_PARAM,
+      TIKTOK_ONLY_PROFILE_URL_PARAM,
+      TIKTOK_ONLY_SEC_UID_PARAM,
       ...PAGE_PARAMS,
       ...ENVELOPE_PARAMS,
     ],
@@ -675,16 +581,6 @@ export const CATALOG: readonly EndpointDef[] = [
     params: [PROFILE_URL_PARAM, SEC_UID_PARAM, ...PAGE_PARAMS, ...ENVELOPE_PARAMS],
   },
   {
-    id: 'popular',
-    method: 'GET',
-    path: (platform) => `${API_V1}/${platform}/popular`,
-    operation: 'popular',
-    operationFor: (values) => BOARD_OPERATIONS[values['board'] || 'hot'] ?? 'popular',
-    platformScoped: true,
-    platforms: ['bilibili'],
-    params: [BOARD_PARAM, BOARD_CURSOR_PARAM, BOARD_COUNT_PARAM, ...ENVELOPE_PARAMS],
-  },
-  {
     id: 'related',
     method: 'GET',
     path: (platform) => `${API_V1}/${platform}/video/related`,
@@ -708,7 +604,7 @@ export const CATALOG: readonly EndpointDef[] = [
     path: (platform) => `${API_V1}/${platform}/music`,
     operation: 'music_detail',
     platformScoped: true,
-    platforms: SOUND_PLATFORMS,
+    platforms: ['douyin', 'tiktok'],
     params: [MUSIC_URL_PARAM, MUSIC_ID_PARAM, ...ENVELOPE_PARAMS],
   },
   {
@@ -717,7 +613,7 @@ export const CATALOG: readonly EndpointDef[] = [
     path: (platform) => `${API_V1}/${platform}/music/posts`,
     operation: 'music_posts',
     platformScoped: true,
-    platforms: SOUND_PLATFORMS,
+    platforms: ['douyin', 'tiktok'],
     params: [MUSIC_URL_PARAM, MUSIC_ID_PARAM, ...PAGE_PARAMS, ...ENVELOPE_PARAMS],
   },
   {
@@ -726,7 +622,7 @@ export const CATALOG: readonly EndpointDef[] = [
     path: (platform) => `${API_V1}/${platform}/hashtag`,
     operation: 'hashtag_detail',
     platformScoped: true,
-    platforms: SOUND_PLATFORMS,
+    platforms: ['douyin', 'tiktok'],
     params: [HASHTAG_URL_PARAM, HASHTAG_ID_PARAM, HASHTAG_NAME_PARAM, ...ENVELOPE_PARAMS],
   },
   {
@@ -749,7 +645,7 @@ export const CATALOG: readonly EndpointDef[] = [
     path: (platform) => `${API_V1}/${platform}/search/posts`,
     operation: 'search_posts',
     platformScoped: true,
-    platforms: ['tiktok', 'bilibili'],
+    platforms: ['tiktok'],
     params: [KEYWORD_PARAM, ...PAGE_PARAMS, ...ENVELOPE_PARAMS],
   },
   {
@@ -758,7 +654,7 @@ export const CATALOG: readonly EndpointDef[] = [
     path: (platform) => `${API_V1}/${platform}/search/users`,
     operation: 'search_authors',
     platformScoped: true,
-    platforms: ['tiktok', 'bilibili'],
+    platforms: ['tiktok'],
     params: [KEYWORD_PARAM, ...PAGE_PARAMS, ...ENVELOPE_PARAMS],
   },
   {
@@ -793,7 +689,7 @@ export const CATALOG: readonly EndpointDef[] = [
     path: (platform) => `${API_V1}/${platform}/trending`,
     operation: 'trending',
     platformScoped: true,
-    platforms: ['douyin', 'bilibili'],
+    platforms: ['douyin'],
     params: [TRENDING_BOARD_PARAM, ...ENVELOPE_PARAMS],
   },
 ]
@@ -836,16 +732,15 @@ export interface Support {
 /**
  * Whether `platform` serves this endpoint, and on what terms.
  *
- * `operation` defaults to the endpoint's own, and is the board-specific one
- * when the form has picked a board. The front door is served everywhere: it
- * works out the platform from the link.
+ * The front door is served everywhere: it works out the platform from the
+ * link.
  */
 export function supportOf(
   endpoint: EndpointDef,
   platform: Platform,
   table: CapabilityTable | undefined,
-  operation: string | null = endpoint.operation,
 ): Support {
+  const operation = endpoint.operation
   if (!endpoint.platformScoped || operation === null) return { served: true, sessionBound: false }
   const rows = table?.[platform]
   if (!rows) {

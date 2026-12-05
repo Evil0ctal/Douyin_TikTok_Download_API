@@ -583,16 +583,6 @@ class DownloadRequest(Body):
             "posts and forty already on disk."
         ),
     )
-    part: int | None = Field(
-        default=None,
-        ge=1,
-        le=1000,
-        description=(
-            "Bilibili only: which part of a video uploaded in several, from 1. Omitted, "
-            "it is the part a link's `?p=` names, or the first. A later part is stored "
-            "beside the first, in a directory of its own."
-        ),
-    )
 
 
 class TranscriptionRequest(Body):
@@ -900,7 +890,7 @@ class DiagnoseRequest(Body):
         description=(
             "Which platform the end-to-end step fetches from. Omitted, the platform this "
             "instance can serve is chosen: the one with the most active identities in "
-            "rotation, or Bilibili on an instance with no browser and no identities."
+            "rotation, or Douyin on an instance with none."
         ),
     )
 

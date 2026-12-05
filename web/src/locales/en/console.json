@@ -116,7 +116,6 @@
   },
   "platform": {
     "name": {
-      "bilibili": "Bilibili",
       "douyin": "Douyin",
       "tiktok": "TikTok"
     }
@@ -314,10 +313,8 @@
       "anyProxy": "Let the scheduler choose",
       "done": "{count, plural, one {# identity minted} other {# identities minted}}",
       "failed": "Minting failed",
-      "browserOnly": "{platforms} can only be minted in the browser container, which this instance does not run. Import cookies for them instead.",
       "descriptionBrowser": "{platform} guests are minted in a real browser, through the proxy. Each takes a few seconds.",
-      "descriptionNative": "{platform} guests are minted with plain HTTP requests through the proxy - no browser needed. Each takes a second or two.",
-      "none": "Nothing can be minted on this instance. Import cookies instead.",
+      "none": "Minting needs the browser container, which this instance does not run. Import cookies instead.",
       "partial": "{done} minted, {failed} failed",
       "progress": "{finished} of {total} finished…",
       "reasonTimes": "{reason} (×{count})",
@@ -360,7 +357,6 @@
       },
       "detected": "These cookies look like {platform}'s.",
       "needs": {
-        "bilibili": "buvid3 is required. SESSDATA and bili_jct are the login, and SESSDATA also says when it expires. buvid4 and b_nut make a guest look more like the browser it came from.",
         "douyin": "ttwid is required. sessionid and sid_guard are the login, and sid_guard also says when it expires. odin_tt, s_v_web_id, msToken and UIFID_TEMP make a guest refused less often.",
         "tiktok": "ttwid is required, and msToken is what requests are signed with. sessionid and sid_guard are the login, and sid_guard also says when it expires."
       },
@@ -437,7 +433,6 @@
       "reset": "Restore default",
       "resetHint": "Drop this platform's own numbers and follow the global ones on the Scheduler page again",
       "resetDone": "Back to the global thresholds",
-      "nativeOnly": "No browser container is configured. Bilibili guests are minted over plain HTTP and refill on their own; Douyin and TikTok live on what you import by hand.",
       "loadFailed": "Could not read the refill status"
     },
     "mintLog": {
@@ -453,7 +448,6 @@
         "proxy_undecryptable": "The chosen proxy's URL could not be decrypted, and minting on the direct egress would bind the identity to an exit it will never use",
         "rpc_unavailable": "The browser container did not answer",
         "unusable_fingerprint": "The browser reported a fingerprint with no usable version, so the identity was refused rather than paired with a guessed TLS profile",
-        "mint_refused": "Bilibili did not hand out a guest session this time",
         "busy": "Another mint was running, and this one gave up waiting for its turn",
         "locked": "Another worker was minting, and this one gave up waiting for its turn",
         "browser_rpc_unconfigured": "This instance has no browser container to mint this platform with",
@@ -597,15 +591,7 @@
       "UIFID_TEMP": "The visitor id a Douyin mint produces, and what the web signature SDK signs with. This build looks for it under six spellings and cannot sign a Douyin request without one of them.",
       "uifid_temp": "The visitor id a Douyin mint produces, and what the web signature SDK signs with.",
       "UIFIDTEMP": "The visitor id a Douyin mint produces, under another of the spellings the SDK accepts.",
-      "uifidtemp": "The visitor id a Douyin mint produces, under another of the spellings the SDK accepts.",
-      "buvid3": "Bilibili's visitor id, handed to a browser on its first visit. Without it the signed endpoints treat a request as coming from no browser at all.",
-      "buvid4": "Bilibili's second visitor id, issued beside buvid3.",
-      "b_nut": "When this visitor first arrived on Bilibili, as a Unix time.",
-      "SESSDATA": "A logged-in Bilibili session. Anyone holding this is signed in as that account.",
-      "bili_jct": "Bilibili's CSRF token for a logged-in session. Only writes need it.",
-      "DedeUserID": "The id of the Bilibili account this session is signed in as.",
-      "buvid_fp": "A browser fingerprint id the Bilibili page computes and stores.",
-      "_uuid": "Another Bilibili visitor id the page sets on first load."
+      "uifidtemp": "The visitor id a Douyin mint produces, under another of the spellings the SDK accepts."
     },
     "drawerTitle": "Identity",
     "export": {
@@ -1161,7 +1147,7 @@
       "smokeHint": "Step 6 pulls one fixed public link through the whole pipeline. Turn it off to keep the run entirely local.",
       "platform": "Platform for the end-to-end fetch",
       "platformAuto": "Automatic",
-      "platformHint": "Automatic uses the platform with the most identities in rotation. With none anywhere, Douyin when a browser is configured and Bilibili when not."
+      "platformHint": "Automatic uses the platform with the most identities in rotation, or Douyin when there are none."
     },
     "steps": {
       "title": "Steps",
@@ -1401,8 +1387,7 @@
       "mediaRead": "See stored media",
       "mediaWrite": "Store and pin media",
       "transcriptionRead": "Read transcriptions",
-      "transcriptionWrite": "Create transcriptions",
-      "bilibiliRead": "Read Bilibili data"
+      "transcriptionWrite": "Create transcriptions"
     },
     "scopeHint": {
       "douyinRead": "Post, author, comment and parse endpoints for Douyin.",
@@ -1414,8 +1399,7 @@
       "mediaRead": "List what is on the server's disk and how much space it uses. Files themselves are never served through the API.",
       "mediaWrite": "Start a download, pin one against cleanup, or cancel one. It spends an identity and fills a disk, so no read scope implies it.",
       "transcriptionRead": "Read completed transcription text and its source metadata.",
-      "transcriptionWrite": "Start, refresh, or cancel an on-demand video transcription.",
-      "bilibiliRead": "The same endpoints for Bilibili."
+      "transcriptionWrite": "Start, refresh, or cancel an on-demand video transcription."
     },
     "rateLimitHint": "Requests per minute. This is abuse protection, not a billing quota: the project has no plans, metering or usage settlement. It exists so one runaway script cannot drain the identity pool. Leave empty to inherit the instance default.",
     "rateLimitInvalid": "Enter a whole number between {min} and {max}, or leave it empty.",
@@ -1437,12 +1421,6 @@
     "revokedToast": "Key revoked",
     "revokeFailed": "Could not revoke the key",
     "revokeDemoWarning": "This is the key the demo publishes. Revoking it stops the demo API for every visitor until the demo credentials are reissued; the demo login keeps working. To replace the key, reissue the credentials under Settings → Demo mode instead.",
-    "addBilibili": "Add bilibili:read",
-    "bilibiliAddedToast": "{name} can now read Bilibili",
-    "bilibiliGap": "No bilibili:read",
-    "bilibiliGapHint": "Reads Douyin or TikTok but not Bilibili. A key keeps the scopes it was created with; upgrading does not add new ones.",
-    "bilibiliGapBanner": "{count, plural, one {# active key reads} other {# active keys read}} Douyin or TikTok but not Bilibili. Keys keep the scopes they were created with, so a key from before Bilibili was added is refused there until bilibili:read is added. Use Add bilibili:read beside each key that should have it.",
-    "bilibiliGapBannerReadOnly": "{count, plural, one {# active key reads} other {# active keys read}} Douyin or TikTok but not Bilibili. Keys keep the scopes they were created with; an operator can add bilibili:read to the ones that should have it.",
     "emptyTitle": "No API keys yet",
     "emptyDescription": "Create one per script or agent, so a single leak can be revoked without disturbing anything else.",
     "search": "Search name, prefix or scope",
@@ -1473,7 +1451,6 @@
     "endpoint": {
       "parse": "Parse any link",
       "video": "Post detail",
-      "parts": "Video parts (multi-part videos)",
       "comments": "Post comments",
       "replies": "Comment replies",
       "user": "Author profile",
@@ -1487,7 +1464,6 @@
       "mix": "Author's own series (mix / playlist)",
       "followers": "Author followers",
       "following": "Author following",
-      "popular": "Popular and rankings",
       "related": "Related posts",
       "mixes": "Author's series (mixes / playlists / seasons)",
       "music": "Sound detail",
@@ -1511,7 +1487,6 @@
     "failureTitle": "Why this call failed",
     "guest": {
       "action": "Add a logged-in identity",
-      "bilibiliComments": "Bilibili shows a guest only the three hottest comments (the three newest with sort=new) and no further page.",
       "douyinAuthorPosts": "Douyin leaves an author's newest posts out of what it shows a guest, so the first items here may not be the latest, and later pages need a logged-in identity.",
       "generic": "It may hold less than a logged-in identity would see.",
       "tiktokSearchPosts": "TikTok shows a guest a thin first page of search results - often a handful of posts - and no further page.",
@@ -1549,9 +1524,6 @@
     "outOfRange": "Enter a value between {min} and {max}.",
     "param": {
       "aweme_id": "Post id. Provide this or a link.",
-      "board": "Which list: hot (popular now, the default), weekly (the weekly selection), precious (the editors' all-time selection) or rank (the site-wide top 100).",
-      "boardCursor": "For hot, the page number. For weekly, the issue number; empty is the newest issue. precious and rank are one page each and ignore it.",
-      "boardCount": "Items per page for hot, up to {max}. The other boards come in the size the site makes them - an issue of weekly is 50, rank is 100 - and ignore it.",
       "collection_id": "The folder's id, from a folder link or from the folder list.",
       "comment_id": "The comment whose replies you want.",
       "count": "Items per page, up to {max} on this platform.",
@@ -1562,11 +1534,9 @@
       "include_raw": "Also return the untouched platform payload.",
       "mix_id": "The collection's id, from a mix or playlist link.",
       "needsRole": "Needs the {role} role. This instance is signed in below that, so the parameter is not sent.",
-      "part": "Which part of a video uploaded in several, from 1. The stream returned is that part's. Empty is the first part, or the one the link's ?p= names.",
       "proxy": "Send the upstream request through this proxy. Refused unless an administrator has enabled security.request_proxy.",
       "refresh": "Ignore any cached or in-flight answer and ask upstream again. Without it a repeat inside the cache window is free: 30 minutes for one post, 15 for a profile, 5 for anything paged (cache.* in Settings). A refresh costs an identity and a real request.",
       "sec_user_id": "Stable author id. Provide this or a link.",
-      "sort": "Order of the comments: hot (the default) or new. Send the same order again with a later page's cursor.",
       "url": "A post or profile link, or the share text around one.",
       "wait": "Seconds the server may hold the connection before answering with a task id instead.",
       "music_id": "The sound's id: the music_id in a post's music block, or the number a music link ends in. Provide this or a link.",
@@ -1581,13 +1551,9 @@
       "live_id": "The broadcast's own id: the live_id a room answer carries, or the number in a Douyin app share link. Provide this, a room or a link.",
       "live_ids": "The broadcasts to check, comma-separated: the live_id each room answer carries, up to 100.",
       "rankingLiveId": "The broadcast: the live_id a live room answer carries while the room is on.",
-      "trendingBoard": "Which board: hot (the default), entertainment, society or challenge. Bilibili has hot only."
+      "trendingBoard": "Which board: hot (the default), entertainment, society or challenge."
     },
     "paramFor": {
-      "bilibili": {
-        "aweme_id": "A bvid such as BV1xx411c7mD; an av number is converted. Provide this or a link.",
-        "sec_user_id": "The author's numeric mid, the number in a space.bilibili.com link. Provide this or a link."
-      },
       "tiktok": {
         "profileUrl": "A profile link names an @handle, which only the author profile accepts. The author lists need sec_user_id.",
         "sec_user_id": "The author's secUid, which starts MS4wLjABAAAA. Provide this or a link.",
@@ -1711,8 +1677,8 @@
     "detectedWithRejects": "{count, plural, one {# link} other {# links}} ready · {rejected, plural, one {# line not recognised} other {# lines not recognised}}",
     "rejected": {
       "content_id": "A post id with no platform on it. Paste the link instead, or say which platform it belongs to.",
-      "bad_id": "All digits, but not a Douyin or TikTok post id: theirs carry the second they were issued in the high bits, and this one does not hold a real time. A Bilibili video goes in as its BV id or its link.",
-      "unknown": "No Douyin, TikTok or Bilibili link in this line."
+      "bad_id": "All digits, but not a Douyin or TikTok post id: theirs carry the second they were issued in the high bits, and this one does not hold a real time.",
+      "unknown": "No Douyin or TikTok link in this line."
     }
   },
   "logs": {
@@ -1856,7 +1822,7 @@
       "title": "Sign a platform API URL",
       "description": "Pure arithmetic. Nothing is fetched and no identity is spent.",
       "urlHint": "The full API URL including its query. The signature is appended to what you send.",
-      "userAgentHint": "Douyin and TikTok hash this into the signature; Bilibili's WBI signature does not use it. Leave it blank for a Chrome default.",
+      "userAgentHint": "Douyin and TikTok hash this into the signature. Leave it blank for a Chrome default.",
       "userAgentPlaceholder": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ... Chrome/146.0.0.0 Safari/537.36",
       "msTokenHint": "TikTok only. Sealed into the signature, so it must be the token the request will carry - an invented value is worse than none.",
       "msTokenPlaceholder": "Leave blank if you have none",
@@ -1926,7 +1892,7 @@
       "valueLabel": "Signature or signed URL",
       "valueHint": "A whole signed URL is the most useful form: only then is the string each parameter covers known exactly, so only then can the checks run. A single parameter value, or a name=value pair, works too.",
       "valuePlaceholder": "https://www.douyin.com/aweme/v1/web/aweme/detail/?…&a_bogus=…",
-      "userAgentHint": "Douyin and TikTok hash the User-Agent into the signature; Bilibili's WBI signature does not. Fill this in and the result says whether the UA you are sending is the one the signature was computed with — which is the most common way a hand-built request fails while looking correct.",
+      "userAgentHint": "Douyin and TikTok hash the User-Agent into the signature. Fill this in and the result says whether the UA you are sending is the one the signature was computed with — which is the most common way a hand-built request fails while looking correct.",
       "parameterLabel": "Read it as",
       "parameterHint": "Left on auto, the value is identified by properties no other parameter has. Name it yourself if you are holding something unusual.",
       "parameterAuto": "Identify it automatically",
@@ -1979,8 +1945,7 @@
         "key_travels_in_the_envelope": "The envelope carries its own key — which is how the platform decrypts it, and how this can be read at all.",
         "constant_placeholder": "TikTok Web sends a literal here on every HTTP request; the real algorithm of this name is only used for websocket handshakes.",
         "superseded_by_a_bogus": "Douyin has moved on to a_bogus. TikTok Web still accepts this one, and some Douyin endpoints do.",
-        "issued_by_the_platform": "Minted by the platform for a browser. It cannot be computed, only obtained — mint an identity on the identity tab.",
-        "wbi_keys_unavailable": "The key this md5 covers is mixed from two keys Bilibili publishes to every visitor, and this instance could not fetch them just now. The query could not be checked; nothing here says it is wrong."
+        "issued_by_the_platform": "Minted by the platform for a browser. It cannot be computed, only obtained — mint an identity on the identity tab."
       }
     },
     "parse": {
@@ -1993,14 +1958,12 @@
     },
     "identity": {
       "title": "Mint a guest identity",
-      "description": "Drives a real browser to Douyin or TikTok, or asks Bilibili over plain HTTP, and returns the cookies the platform issued. Nothing is stored.",
+      "description": "Drives a real browser to Douyin or TikTok and returns the cookies the platform issued. Nothing is stored.",
       "proxyHint": "Mint behind this egress, so the jar matches the address you will use it from. Subject to the security.request_proxy setting.",
       "action": "Mint",
       "slow": "Takes tens of seconds: a browser has to launch, load the page and wait for its scripts to finish.",
-      "plainHttp": "One plain HTTP request to Bilibili; no browser is involved.",
       "cookies": "Cookies",
       "cookiesHint": "Send all of them together. msToken and UIFID_TEMP are the ones no algorithm can produce.",
-      "cookiesHintBilibili": "Send them together. buvid3 and buvid4 are the visitor ids Bilibili handed out, and b_nut is when.",
       "fingerprint": "Fingerprint",
       "fingerprintHint": "Send requests with this User-Agent. A jar used with a different one is a weaker identity than no identity."
     },
@@ -2008,7 +1971,7 @@
       "title": "Batch ids",
       "description": "Sort a pasted list of links and post ids without fetching anything. No identity is spent and nothing leaves this machine.",
       "field": "Links and ids",
-      "hint": "One per line. Blank lines and duplicates are dropped. A Douyin or TikTok post id carries the second it was issued, so a typo is named here instead of becoming an upstream request; a Bilibili BV id is recognised on its own.",
+      "hint": "One per line. Blank lines and duplicates are dropped. A Douyin or TikTok post id carries the second it was issued, so a typo is named here instead of becoming an upstream request.",
       "action": "{count, plural, =0 {Parse} one {Parse # line} other {Parse # lines}}",
       "copyIds": "Copy the ids",
       "copied": "Ids copied",
@@ -2243,7 +2206,7 @@
         "label": "A post",
         "description": "Paste a link or a post id. If this instance has never seen the post it fetches it first, then downloads it. A link is not a host this dials: it is matched against the platforms this build knows, and only the post id inside it is used.",
         "field": "Link or post id",
-        "hint": "A share link, the share text around one, or a bare post id. A link says which platform it is, and so does a Bilibili BV or av id; a bare number needs the menu beside it.",
+        "hint": "A share link, the share text around one, or a bare post id. A link says which platform it is; a bare number needs the menu beside it.",
         "placeholder": "https://www.douyin.com/video/7408915107113127220",
         "action": "Save the media"
       },
@@ -2259,7 +2222,7 @@
         "label": "Comments",
         "description": "Read a post's comments and save them as a JSON file. Comments are data rather than media, so they come to your browser, not to the server's media volume.",
         "field": "Link or post id",
-        "hint": "Reads up to 5 pages through the identity pool, each as long as the platform serves: 50 comments on Douyin, 35 on TikTok, 20 on Bilibili. Each page is a real request.",
+        "hint": "Reads up to 5 pages through the identity pool, each as long as the platform serves: 50 comments on Douyin, 35 on TikTok. Each page is a real request.",
         "placeholder": "https://www.douyin.com/video/7408915107113127220",
         "action": "Save the comments"
       },
@@ -2267,7 +2230,7 @@
         "label": "An author's posts",
         "description": "Queue a download for everything on an author's most recent page. Paste their profile link; the platform comes from the link.",
         "field": "Profile link or author id",
-        "hint": "A profile link, or the bare author id the archive and the playground give you: sec_user_id on Douyin, secUid on TikTok, the numeric mid on Bilibili. The platform comes from a link; a bare id needs the menu.",
+        "hint": "A profile link, or the bare author id the archive and the playground give you: sec_user_id on Douyin, secUid on TikTok. The platform comes from a link; a bare id needs the menu.",
         "placeholder": "https://www.douyin.com/user/MS4wLjABAAAA…",
         "action": "Queue their posts"
       }
@@ -2323,22 +2286,9 @@
       "signIn": "Add a signed-in identity",
       "firstError": "First failure: {message}",
       "guest": {
-        "bilibiliComments": "A guest identity answered, and Bilibili shows a guest only the three hottest comments - the thread may be much longer.",
         "douyinAuthor": "A guest identity answered, and Douyin leaves an author's newest posts out of what it shows a guest - the latest may be missing.",
         "generic": "A guest identity answered, so this may be less than a signed-in identity would see."
       }
-    },
-    "part": {
-      "label": "Part",
-      "hint": "Bilibili videos can come in several parts. A plain download stores the first; pick another to store that one, in a folder of its own. A link's ?p= picks it too.",
-      "first": "First part",
-      "firstOption": "P1 · {title} · {duration} (the default)",
-      "numbered": "Part {part}",
-      "option": "P{part} · {title} · {duration}",
-      "load": "List the parts",
-      "loaded": "{count, plural, one {# part} other {# parts}}",
-      "single": "This video has one part.",
-      "failed": "Could not list the parts. The first part, or the one the link names, is still downloadable."
     }
   },
   "library": {
@@ -2567,8 +2517,8 @@
       "kind": "Watch",
       "target": "Target",
       "targetHint": {
-        "author": "A profile link, or the author's stable id: sec_user_id on Douyin, secUid on TikTok, the numeric mid on Bilibili. Not the handle - users change those. A link sets the platform.",
-        "content": "A post link, or the post id as the archive holds it - a BV id on Bilibili. A link sets the platform."
+        "author": "A profile link, or the author's stable id: sec_user_id on Douyin, secUid on TikTok. Not the handle - users change those. A link sets the platform.",
+        "content": "A post link, or the post id as the archive holds it. A link sets the platform."
       },
       "interval": "Every",
       "label": "Name",
@@ -2732,7 +2682,7 @@
       "become": "To sponsor this project, see github.com/sponsors/evil0ctal.",
       "label": "Sponsor"
     },
-    "tagline": "A self-hosted API for Douyin, TikTok and Bilibili data, and a console for running it.",
+    "tagline": "A self-hosted API for Douyin and TikTok data, and a console for running it.",
     "title": "About"
   },
   "mcp": {

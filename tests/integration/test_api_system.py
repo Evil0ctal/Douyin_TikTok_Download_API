@@ -125,7 +125,7 @@ async def test_system_status_counts_reserved_identities_per_platform(client: Any
         for platform, rotation in (
             (Platform.DOUYIN, None),
             (Platform.DOUYIN, []),
-            (Platform.BILIBILI, ["bilibili.content_detail"]),
+            (Platform.TIKTOK, ["tiktok.content_detail"]),
         ):
             session.add(
                 Identity(
@@ -143,8 +143,7 @@ async def test_system_status_counts_reserved_identities_per_platform(client: Any
 
     assert data["reserved_active"] == {
         Platform.DOUYIN.value: 1,
-        Platform.TIKTOK.value: 0,
-        Platform.BILIBILI.value: 1,
+        Platform.TIKTOK.value: 1,
     }
     # The census is unchanged: reserved identities are still active ones.
     assert data["pool"][Platform.DOUYIN.value][IdentityState.ACTIVE.value] == 2

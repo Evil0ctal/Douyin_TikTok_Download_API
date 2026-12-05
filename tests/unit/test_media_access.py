@@ -13,14 +13,12 @@ import pytest
 
 from dtk.core.types import Platform
 from dtk.media import plan as planner
-from dtk.platforms.bilibili import parser as bilibili
 from dtk.platforms.douyin import parser as douyin
 from dtk.platforms.tiktok import parser as tiktok
 
 ACCESS = {
     Platform.DOUYIN: douyin.ACCESS,
     Platform.TIKTOK: tiktok.VIDEO_ACCESS,
-    Platform.BILIBILI: bilibili.ACCESS,
 }
 
 

@@ -796,7 +796,7 @@ async def delete_archived(
 )
 async def get_archived(
     request: Request,
-    platform: str = Path(description="douyin, tiktok or bilibili."),
+    platform: str = Path(description="douyin or tiktok."),
     content_id: str = Path(max_length=64, description="The post id."),
     principal: Principal = Depends(enforce_rate_limit),
 ) -> Any:

@@ -177,44 +177,17 @@ class TestSessionExpiry:
     def test_absent_sid_guard_returns_none(self):
         assert session_expiry({"ttwid": "abc"}) is None
 
-    def test_parses_bilibili_sessdata(self):
-        # "<token>,<expiry>,<suffix>", URL-encoded. Synthetic: the shape of the
-        # real cookie, none of its value.
-        sessdata = "SYNTHETICa1b2%2C1792300000%2Cabcd%2A42"
-        assert session_expiry({"SESSDATA": sessdata}) == datetime.fromtimestamp(1792300000, tz=UTC)
-
-    def test_sessdata_unencoded_form_also_works(self):
-        got = session_expiry({"SESSDATA": "SYNTHETIC,1792300000,abcd*42"})
-        assert got == datetime.fromtimestamp(1792300000, tz=UTC)
-
-    @pytest.mark.parametrize(
-        "sessdata", ["", "garbage", "SYNTHETIC%2Cnotanumber%2Cx", "SYNTHETIC,0,x", "a,1"]
-    )
-    def test_unparseable_sessdata_returns_none(self, sessdata):
-        assert session_expiry({"SESSDATA": sessdata}) is None
-
-    def test_a_bilibili_login_is_dated_in_the_report(self):
-        report = build_report(
-            "buvid3=SYNTHETIC-b3infoc; SESSDATA=SYNTHETIC%2C1792300000%2Cx%2A1; bili_jct=SYN",
-            Platform.BILIBILI,
-            user_agent=CHROME_UA,
-        )
-        assert report.authenticated
-        assert report.expires_at == datetime.fromtimestamp(1792300000, tz=UTC)
-
 
 class TestPlatformDetection:
     """The import dialog used to open on Douyin whatever was pasted.
 
-    So a Bilibili jar was judged against Douyin's required cookies and refused
-    for lacking a `ttwid` it never had. These are the names that say otherwise.
+    So a TikTok jar was judged as a Douyin one. These are the names that say
+    otherwise.
     """
 
     @pytest.mark.parametrize(
         ("names", "expected"),
         [
-            ({"buvid3", "SESSDATA", "bili_jct"}, Platform.BILIBILI),
-            ({"SESSDATA"}, Platform.BILIBILI),
             ({"ttwid", "msToken", "tt_chain_token", "store-idc"}, Platform.TIKTOK),
             ({"ttwid", "tt-target-idc"}, Platform.TIKTOK),
             ({"ttwid", "odin_tt", "s_v_web_id", "UIFID_TEMP", "msToken"}, Platform.DOUYIN),
@@ -236,9 +209,11 @@ class TestPlatformDetection:
 
     def test_the_report_carries_the_detection_whatever_platform_was_chosen(self):
         report = build_report(
-            "buvid3=SYNTHETIC-b3infoc; buvid4=SYNTHETIC-b4", Platform.DOUYIN, user_agent=CHROME_UA
+            "tt_chain_token=SYNTHETIC-chain; store-idc=useast5",
+            Platform.DOUYIN,
+            user_agent=CHROME_UA,
         )
-        assert report.detected_platform is Platform.BILIBILI
+        assert report.detected_platform is Platform.TIKTOK
         # Still judged as what was asked for, so the mismatch is visible.
         assert report.missing_required == ("ttwid",)
 

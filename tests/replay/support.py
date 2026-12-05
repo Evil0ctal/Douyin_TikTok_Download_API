@@ -44,60 +44,12 @@ FIXTURE_NAMES: tuple[str, ...] = (
     "live_room_off",
     "live_room_missing",
     # The same rooms by the broadcast's own id: Douyin's reflow answer,
-    # TikTok's webcast host. Bilibili numbers a room once.
+    # TikTok's webcast host.
     "live_room_by_id_on",
     "live_room_by_id_missing",
-    # Many broadcasts at once, both on the webcast host. Bilibili has no such
-    # call.
+    # Many broadcasts at once, both on the webcast host.
     "live_status",
 )
-
-#: Bilibili's set differs where the platform does. It has no image albums, and
-#: a deleted or private video is answered with an error code (``-404``,
-#: ``62002``) rather than a payload a parser could read - those shapes are in
-#: ``tests/unit/test_absence_matrix.py``, where the classifier meets them. Its
-#: risk page is HTML and cannot be a JSON fixture; ``risk_control_voucher`` is
-#: the JSON refusal. The rest are the shapes it has that the others do not: the
-#: ``playurl`` answer, a multi-part video, the guest's one-page comment list and
-#: the folder endpoints.
-BILIBILI_FIXTURE_NAMES: tuple[str, ...] = (
-    "video_normal",
-    "video_long_desc",
-    "video_multipart",
-    "content_streams",
-    "user_profile",
-    "user_posts_page1",
-    "user_posts_empty",
-    "comments_with_replies",
-    "comments_guest_first_page",
-    "comment_replies_page1",
-    "user_collections",
-    "user_collections_none",
-    "collection_posts_page1",
-    "risk_control_voucher",
-    "content_parts",
-    "content_parts_missing",
-    "popular_hot_page1",
-    "popular_hot_end",
-    "popular_weekly_index",
-    "popular_weekly_issue",
-    "popular_weekly_missing",
-    "popular_precious",
-    "ranking_all",
-    "related_posts",
-    "search_posts_page1",
-    "search_authors_page1",
-    "search_authors_none",
-    "author_mixes",
-    "mix_posts_page1",
-    "mix_posts_missing",
-    "live_room_on",
-    "live_room_off",
-    "live_room_missing",
-    "live_streams",
-    "trending",
-)
-
 
 #: Douyin's set is the common one plus the shapes only it has: an album of
 #: live photos, whose slides each carry a clip of their own (#792), the hot
@@ -126,8 +78,6 @@ TIKTOK_FIXTURE_NAMES: tuple[str, ...] = (
 
 def fixture_names(platform: str) -> tuple[str, ...]:
     """The fixtures ``platform`` ships."""
-    if platform == "bilibili":
-        return BILIBILI_FIXTURE_NAMES
     return DOUYIN_FIXTURE_NAMES if platform == "douyin" else TIKTOK_FIXTURE_NAMES
 
 
@@ -224,7 +174,6 @@ def keys_in(payload: Any) -> set[str]:
 
 
 __all__ = [
-    "BILIBILI_FIXTURE_NAMES",
     "DOUYIN_FIXTURE_NAMES",
     "FETCHED_AT",
     "FIXTURES",

@@ -96,7 +96,7 @@ _TRANSCRIPTION_STAGE_MESSAGES: Final[dict[str, str]] = {
 
 PlatformArg = Annotated[
     str,
-    Field(description="Platform to query: 'douyin', 'tiktok' or 'bilibili'."),
+    Field(description="Platform to query: 'douyin' or 'tiktok'."),
 ]
 CursorArg = Annotated[
     str | None,
@@ -122,19 +122,6 @@ CountArg = Annotated[
         description=(
             f"Items per page, {routing.MIN_COUNT}-{routing.MAX_COUNT}; {_LOWER_CEILINGS}. "
             "Omit to use the platform's own default."
-        ),
-    ),
-]
-
-
-SortArg = Annotated[
-    str | None,
-    Field(
-        default=None,
-        description=(
-            "'hot' (the default) or 'new'. Only bilibili offers 'new'; douyin and tiktok "
-            "rank comments their own way and refuse it. Pass the same value with a later "
-            "page's cursor."
         ),
     ),
 ]
@@ -285,8 +272,7 @@ class ToolSet:
             answer["cached"] = bool(meta["cached"])
         if meta.get("guest_fallback"):
             # An agent reading an author's feed takes the first item to be the
-            # newest post; from a guest, on Douyin, it is not. On Bilibili's
-            # comments a guest sees three.
+            # newest post; from a guest, on Douyin, it is not.
             answer["guest_fallback"] = True
             answer["note"] = prose.guest_fallback_note(endpoint)
         return answer
@@ -299,14 +285,14 @@ class ToolSet:
             str,
             Field(
                 description=(
-                    "A Douyin, TikTok or Bilibili link, or the share text containing one. Short links "
-                    "(v.douyin.com, vm.tiktok.com, b23.tv) are followed automatically."
+                    "A Douyin or TikTok link, or the share text containing one. Short links "
+                    "(v.douyin.com, vm.tiktok.com) are followed automatically."
                 )
             ),
         ],
         context: Context | None = None,
     ) -> dict[str, Any]:
-        """Fetch whatever a Douyin, TikTok or Bilibili link points at.
+        """Fetch whatever a Douyin or TikTok link points at.
 
         The entry point to use when you have a link rather than an id: it works
         out the platform and the resource type itself and returns the normalized
@@ -326,7 +312,7 @@ class ToolSet:
         kind = identify(candidate)
         if not kind.allowed or kind.platform is None:
             raise InvalidUrl(
-                "that link is not a supported Douyin, TikTok or Bilibili URL",
+                "that link is not a supported Douyin or TikTok URL",
                 details={"reason": "host_not_allowed"},
             )
         self._authorize(kind.platform, context)
@@ -350,9 +336,8 @@ class ToolSet:
             str,
             Field(
                 description=(
-                    "The post id as a string: Douyin aweme_id, TikTok item id, Bilibili bvid "
-                    "(an av number is accepted). Always a string - these ids exceed the "
-                    "JavaScript safe integer range."
+                    "The post id as a string: Douyin aweme_id, TikTok item id. Always a "
+                    "string - these ids exceed the JavaScript safe integer range."
                 )
             ),
         ],
@@ -384,7 +369,7 @@ class ToolSet:
             Field(
                 description=(
                     "Douyin: the sec_user_id (starts with 'MS4wLjAB'). TikTok: the secUid, or "
-                    "the @handle if that is all you have. Bilibili: the numeric mid."
+                    "the @handle if that is all you have."
                 )
             ),
         ],
@@ -416,9 +401,8 @@ class ToolSet:
             str,
             Field(
                 description=(
-                    "The author's stable id: Douyin sec_user_id, TikTok secUid, Bilibili mid. "
-                    "A TikTok @handle is not accepted here - call get_user first to obtain the "
-                    "uid."
+                    "The author's stable id: Douyin sec_user_id, TikTok secUid. A TikTok "
+                    "@handle is not accepted here - call get_user first to obtain the uid."
                 )
             ),
         ],
@@ -459,7 +443,6 @@ class ToolSet:
         ],
         cursor: CursorArg = None,
         count: CountArg = None,
-        sort: SortArg = None,
         context: Context | None = None,
     ) -> dict[str, Any]:
         """List the top-level comments on a post, one page at a time.
@@ -468,7 +451,7 @@ class ToolSet:
         unchanged for the next page.
         """
         return await self._guarded(
-            self._list_comments(platform, content_id, cursor, count, sort, context)
+            self._list_comments(platform, content_id, cursor, count, context)
         )
 
     async def _list_comments(
@@ -477,19 +460,13 @@ class ToolSet:
         content_id: str,
         cursor: str | None,
         count: int | None,
-        sort: str | None = None,
         context: Context | None = None,
     ) -> dict[str, Any]:
         target = routing.coerce_platform(platform)
         self._authorize(target, context)
         identifier = routing.require_text(content_id, "content_id")
         endpoint, params = routing.build_task(
-            target,
-            routing.Capability.COMMENTS,
-            identifier,
-            cursor=cursor,
-            count=count,
-            sort=routing.coerce_sort(sort),
+            target, routing.Capability.COMMENTS, identifier, cursor=cursor, count=count
         )
         return await self._fetch(
             endpoint, params, {"platform": target.value, "content_id": identifier}, context=context
@@ -736,14 +713,14 @@ class ToolSet:
             Field(
                 default=None,
                 description=(
-                    "A full Douyin, TikTok or Bilibili post URL, or share text containing one. "
+                    "A full Douyin or TikTok post URL, or share text containing one. "
                     "Expand short links with parse_url first."
                 ),
             ),
         ] = None,
         platform: Annotated[
             str | None,
-            Field(default=None, description="Platform: 'douyin', 'tiktok' or 'bilibili'."),
+            Field(default=None, description="Platform: 'douyin' or 'tiktok'."),
         ] = None,
         content_id: Annotated[
             str | None,
@@ -756,17 +733,6 @@ class ToolSet:
                 description="Answer from disk when this post's media is already stored.",
             ),
         ] = True,
-        part: Annotated[
-            int | None,
-            Field(
-                default=None,
-                description=(
-                    "Bilibili only: which part of a video uploaded in several, from 1. "
-                    "Omit for the part the URL's ?p= names, or the first. Each part is "
-                    "its own download_id."
-                ),
-            ),
-        ] = None,
         context: Context | None = None,
     ) -> dict[str, Any]:
         """Store one post's video and images on this instance.
@@ -778,7 +744,7 @@ class ToolSet:
         default) a post already on disk is answered without fetching anything.
         """
         return await self._guarded(
-            self._download_media(url, platform, content_id, skip_existing, context, part)
+            self._download_media(url, platform, content_id, skip_existing, context)
         )
 
     async def _download_media(
@@ -788,7 +754,6 @@ class ToolSet:
         content_id: str | None,
         skip_existing: bool,
         context: Context | None,
-        part: int | None = None,
     ) -> dict[str, Any]:
         caller = self._authorize_scope(Scope.MEDIA_WRITE, context)
         gateway = self._ctx.downloads
@@ -802,7 +767,6 @@ class ToolSet:
             skip_existing=skip_existing,
             requested_by=getattr(caller, "api_key_id", None),
             is_demo=getattr(caller, "role", None) is UserRole.DEMO,
-            part=part,
         )
         download_id = str(record["download_id"])
         task_id = str(record["task_id"]) if record.get("task_id") else None

@@ -26,7 +26,7 @@ from __future__ import annotations
 from typing import Any, Final
 
 from dtk.core.errors import InvalidParam, UnsupportedContent
-from dtk.core.types import CommentSort, Platform
+from dtk.core.types import Platform
 from dtk.platforms.paging import max_page_size
 from dtk.platforms.registry import available_platforms
 from dtk.urls import ResourceKind, UrlKind
@@ -35,12 +35,10 @@ from dtk.worker.registry import (
     CONTENT_ID,
     COUNT,
     CURSOR,
-    HANDLE_PLATFORMS,
     SEC_UID_PREFIX,
     UNIQUE_ID,
     Capability,
     EndpointDefinition,
-    comment_sort_params,
     definition_for,
     endpoint_name,
     endpoint_names,
@@ -107,8 +105,7 @@ def coerce_count(value: int | None, platform: Platform) -> int | None:
 
     The bound is the lower of this tool set's and the platform's own, which is
     what REST checks too. Checking only the first let TikTok's 36 to 50 through,
-    which TikTok answers as an author with no posts, and Bilibili's 21 to 50,
-    which it refuses.
+    which TikTok answers as an author with no posts.
     """
     if value is None:
         return None
@@ -121,19 +118,6 @@ def coerce_count(value: int | None, platform: Platform) -> int | None:
             details={"field": "count", "min": MIN_COUNT, "max": maximum},
         )
     return value
-
-
-def coerce_sort(value: str | None) -> CommentSort | None:
-    """Validate a comment order. ``None`` leaves the platform's own in place."""
-    if value is None or not value.strip():
-        return None
-    try:
-        return CommentSort(value.strip().lower())
-    except ValueError:
-        raise InvalidParam(
-            f"sort must be one of {', '.join(CommentSort)}",
-            details={"field": "sort", "allowed": [s.value for s in CommentSort]},
-        ) from None
 
 
 def definition(platform: Platform, capability: Capability) -> EndpointDefinition:
@@ -174,7 +158,7 @@ def _author_identifier(spec: EndpointDefinition, value: str) -> dict[str, Any]:
     not. Where it cannot work, saying so - and naming a next step that exists -
     is worth more to an agent than an empty page.
     """
-    if spec.platform not in HANDLE_PLATFORMS or looks_like_sec_uid(value):
+    if looks_like_sec_uid(value):
         return {AUTHOR_ID: value}
     if UNIQUE_ID in spec.accepts:
         return {UNIQUE_ID: value.lstrip("@")}
@@ -192,7 +176,6 @@ def build_task(
     *,
     cursor: str | None = None,
     count: int | None = None,
-    sort: CommentSort | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Return ``(endpoint, params)`` ready to be queued as a task.
 
@@ -212,8 +195,6 @@ def build_task(
     checked = coerce_count(count, platform)
     if checked is not None:
         params[COUNT] = checked
-    if capability is Capability.COMMENTS:
-        params.update(comment_sort_params(platform, sort))
 
     # Raises INVALID_PARAM for a missing or unsupported argument, which costs a
     # sentence rather than an identity's quota.

@@ -290,7 +290,7 @@ export default function Diagnose() {
 
   const [includeSmoke, setIncludeSmoke] = useState(true)
   // Empty is "let the server choose": the platform with the most identities
-  // in rotation, which on a Bilibili-only box is Bilibili rather than a Douyin
+  // in rotation, which on a TikTok-only box is TikTok rather than a Douyin
   // link it has nothing to fetch with.
   const [platform, setPlatform] = useState<Platform | ''>('')
   const [searchParams, setSearchParams] = useSearchParams()

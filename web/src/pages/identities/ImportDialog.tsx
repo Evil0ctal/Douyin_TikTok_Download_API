@@ -41,14 +41,12 @@ import {
 /**
  * What a jar from each platform looks like, as the empty box's example.
  *
- * Cookie names, which read the same in every language. It was one ByteDance
- * example for all three, so the box asked for a `ttwid` the Bilibili jar being
- * pasted into it was never going to have.
+ * Cookie names, which read the same in every language. One per platform:
+ * past `ttwid` the two jars do not carry the same names.
  */
 const PLACEHOLDERS: Record<Platform, string> = {
   douyin: 'ttwid=...; odin_tt=...; s_v_web_id=...; sessionid=...; sid_guard=...',
   tiktok: 'ttwid=...; msToken=...; tt_chain_token=...; sessionid=...; sid_guard=...',
-  bilibili: 'buvid3=...; buvid4=...; b_nut=...; SESSDATA=...; bili_jct=...',
 }
 
 const ROLE_COLOR: Record<CookieRole, string> = {
@@ -551,9 +549,8 @@ export function ImportDialog({
  * What the server understood from the paste.
  *
  * Each cookie's role is the server's own (`_cookie_role`), for the platform
- * chosen. The console kept a copy of those sets that knew only ByteDance
- * names, so a whole Bilibili jar - its required visitor id and its login
- * included - was labelled "other".
+ * chosen. The console used to keep its own copy of those sets, and a copy
+ * drifts: a cookie the server learned to recognise stayed "other" here.
  */
 function CookieReportView({ report }: { report: CookieReport }) {
   const { t } = useTranslation(['console', 'common'])

@@ -4,8 +4,8 @@ package main
 //
 // The durable result of a job is written once, when it settles. Everything here
 // is for the minutes before that: an item's size used to be recorded only on
-// completion, so a 100 MB Bilibili video showed its cover's 366 KB for the
-// whole minute and a half it took, and nothing on the page moved.
+// completion, so a 100 MB video showed its cover's 366 KB for the whole
+// minute and a half it took, and nothing on the page moved.
 
 import "time"
 

@@ -285,12 +285,13 @@ func closeBody(response *http.Response) {
 
 // resume asks the same mirror for the rest of a file it cut off.
 //
-// Bilibili's Akamai edge does this: measured 2026-10-19, a video it had not
-// cached yet came back as a 200 that ended with "unexpected EOF" after exactly
-// 2 MiB, every time, and the same request a minute later - once the edge had
-// it - came back whole. Three downloads in five failed that way while every
-// other mirror landed. Starting over from byte zero would only reach the same
-// cut, so the transfer continues from where it stopped.
+// A CDN edge that has not cached an object yet can do this: measured
+// 2026-10-19 on an Akamai edge, a video came back as a 200 that ended with
+// "unexpected EOF" after exactly 2 MiB, every time, and the same request a
+// minute later - once the edge had it - came back whole. Three downloads in
+// five failed that way while every other mirror landed. Starting over from
+// byte zero would only reach the same cut, so the transfer continues from
+// where it stopped.
 //
 // Only ever the same object: If-Range carries the first answer's validator, so
 // a file replaced in between comes back as a 200 and is refused rather than
@@ -321,8 +322,8 @@ func (f *fetcher) resume(ctx context.Context, spec transferSpec, target *url.URL
 
 // resumeWaits are the pauses between asking again for the rest of a file when
 // the far end answered with a server error. An edge still pulling the object
-// from its origin answers 504 to the request for the rest - measured on
-// Bilibili's Akamai edge, 2026-10-19 - and a moment later it has it.
+// from its origin answers 504 to the request for the rest - measured on an
+// Akamai edge, 2026-10-19 - and a moment later it has it.
 var resumeWaits = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}
 
 // resumeWithPatience is resume, asked again after a pause while the answer is

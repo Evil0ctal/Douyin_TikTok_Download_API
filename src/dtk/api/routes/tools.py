@@ -35,25 +35,18 @@ from dtk.api.request_proxy import RequestProxyMode
 from dtk.api.request_proxy import vet as vet_proxy
 from dtk.api.routes.openapi import I18N_KEY
 from dtk.api.routes.support import manage_pool, ok
-from dtk.core.errors import InvalidParam, NotConfigured, SigningFailed, UpstreamRiskControl
+from dtk.core.errors import InvalidParam, NotConfigured, UpstreamRiskControl
 from dtk.core.logging import get_logger
 from dtk.core.types import PLATFORM_READ_SCOPES, Platform
 from dtk.identity.importing import parse_cookies
 from dtk.identity.minting import (
     BrowserRpcClient,
     BrowserRpcUnavailable,
-    NativeMinter,
-    NativeMintFailed,
 )
-from dtk.identity.minting.native import NATIVE_MINT_PLATFORMS
-from dtk.platforms.bilibili.ids import BVID_PATTERN
 from dtk.signing import SigningSession, native_signers
 from dtk.signing.base import MS_TOKEN_PARAM, SignedParams, StaticFingerprint
 from dtk.signing.base import RequestSpec as SigningRequest
 from dtk.signing.native import decoding, tiktok_sign, websign
-from dtk.signing.native.wbi import WbiKeys
-from dtk.signing.native.wbi_keys import NavKeySource
-from dtk.transport.wreq_transport import WreqTransport
 from dtk.urls import extract_urls, first_url, identify, read_content_id
 
 log = get_logger(__name__)
@@ -338,9 +331,7 @@ async def sign(
     """Compute the signature parameters a platform API URL needs.
 
     Pure arithmetic: no identity is spent, and the result depends only on what
-    you send. Nothing is fetched either, except on Bilibili, whose two public
-    WBI keys come from the platform's own nav endpoint, at most hourly. Give it
-    the full URL including its query and it returns that query with the
+    you send. Nothing is fetched either. Give it the full URL including its query and it returns that query with the
     signature appended, ready to send.
 
     Three things have to line up between signing and sending, or the platform
@@ -360,7 +351,7 @@ async def sign(
 
     **Parameters**
 
-    - `platform` - `douyin`, `tiktok` or `bilibili`.
+    - `platform` - `douyin` or `tiktok`.
     - `url` - the API URL to sign, query included.
     - `user_agent` - what the request will be sent with; a Chrome default is
       used if you omit it.
@@ -430,7 +421,7 @@ async def sign(
     if body.ms_token:
         cookies["msToken"] = body.ms_token
 
-    signer = native_signers(wbi_keys=_WBI_KEYS)[platform]
+    signer = native_signers()[platform]
     signed = await signer.sign(
         SigningRequest(method="GET", url=base, params=params),
         StaticFingerprint(user_agent=user_agent, browser_platform="Win32"),
@@ -493,25 +484,7 @@ class DecodeRequest(BaseModel):
     )
 
 
-async def _wbi_keys_for(body: DecodeRequest) -> WbiKeys | None:
-    """Bilibili's published keys, only when a ``w_rid`` came with its query.
-
-    The one input a check here needs that is not in the request. Asked of the
-    same cached source the sign tool uses, so at most one ``nav`` request an
-    hour; when it fails, the check is reported as not run rather than as wrong.
-    """
-    if "w_rid=" not in body.value.lower():
-        return None
-    try:
-        return await _WBI_KEYS.keys()
-    except SigningFailed as exc:
-        log.warning("tools.decode.wbi_keys_unavailable", error=str(exc)[:200])
-        return None
-
-
-def _decode_target(
-    body: DecodeRequest, wbi_keys: WbiKeys | None = None
-) -> tuple[str, list[decoding.Decoded]]:
+def _decode_target(body: DecodeRequest) -> tuple[str, list[decoding.Decoded]]:
     """Work out what was pasted, then decode it. Order is cheapest-first.
 
     An explicit ``parameter`` wins over every guess: the caller knows, and a
@@ -523,7 +496,7 @@ def _decode_target(
             decoding.decode_parameter(body.parameter, text, user_agent=body.user_agent)
         ]
     if "?" in text or "&" in text:
-        found = decoding.decode_url(text, user_agent=body.user_agent, wbi_keys=wbi_keys)
+        found = decoding.decode_url(text, user_agent=body.user_agent)
         if found:
             return SOURCE_URL, found
     name, separator, raw = text.partition("=")
@@ -556,10 +529,7 @@ async def decode(
     is decoded against the exact string that parameter seals.
 
     Pure arithmetic. No identity is spent, and the result depends only on what
-    you send. Nothing is fetched either, except Bilibili's two public WBI keys
-    when a signed URL carries a `w_rid`: its md5 covers the query and a key mixed
-    from them, so they are the one input a check needs that is not in the
-    request. They are cached, so that is at most one `nav` request an hour.
+    you send. Nothing is fetched either.
 
     **What "decode" means here** - three different things, and every field says
     which one it is, because running them together is how a tool like this
@@ -603,7 +573,7 @@ async def decode(
     may key off it.
     """
     principal.require(*PLATFORM_READ_SCOPES)
-    source, decoded = _decode_target(body, await _wbi_keys_for(body))
+    source, decoded = _decode_target(body)
     platform = next((item.platform for item in decoded if item.platform), None)
     # Never the value, never a cookie: this endpoint is handed live signatures
     # and a log line is the easiest place to lose one.
@@ -834,17 +804,6 @@ def _identify_line(line: str) -> dict[str, Any]:
                 entry["minted_at"] = parsed.minted_at.isoformat()
         return entry
 
-    # A bvid names its platform, which a bare number never does: it is the
-    # one id that can be placed without a link around it.
-    if BVID_PATTERN.fullmatch(line.strip()):
-        entry.update(
-            kind="content_id",
-            platform=Platform.BILIBILI.value,
-            resource="video",
-            resource_id=line.strip(),
-        )
-        return entry
-
     parsed = read_content_id(line)
     if parsed is not None:
         entry.update(
@@ -859,12 +818,6 @@ def _identify_line(line: str) -> dict[str, Any]:
     if line.strip().isdigit():
         entry["kind"] = "bad_id"
     return entry
-
-
-#: Bilibili's two WBI keys, shared by every call here. They are public and the
-#: same for everyone, but they are fetched - from the platform's own ``nav`` -
-#: so a fresh source per request would ask for them on every signature.
-_WBI_KEYS: Final = NavKeySource()
 
 
 class IdentityRequest(BaseModel):
@@ -907,7 +860,7 @@ async def mint_identity(
 
     **Parameters**
 
-    - `platform` - `douyin`, `tiktok` or `bilibili`.
+    - `platform` - `douyin` or `tiktok`.
     - `proxy` - mint behind this egress. Subject to the same
       `security.request_proxy` setting as every other proxy parameter, and worth
       setting: cookies minted at one address and used from another are the
@@ -925,8 +878,7 @@ async def mint_identity(
     # could drive the browser container and be handed a fresh jar.
     settings = request.app.state.settings
     base_url = getattr(settings, "browser_rpc_url", "")
-    native = body.platform in NATIVE_MINT_PLATFORMS
-    if not native and not base_url:
+    if not base_url:
         raise NotConfigured(
             "this instance has no browser-rpc service configured, so it cannot mint",
             details={"setting": "DTK_BROWSER_RPC_URL", "platform": body.platform.value},
@@ -942,11 +894,7 @@ async def mint_identity(
         mode = RequestProxyMode.DENY
     egress = await vet_proxy(body.proxy, mode=mode)
 
-    minted = (
-        await _mint_natively(body.platform, egress)
-        if native
-        else await _mint_in_browser(base_url, body.platform, egress)
-    )
+    minted = await _mint_in_browser(base_url, body.platform, egress)
 
     fingerprint = minted.fingerprint
     log.info(
@@ -987,25 +935,6 @@ async def _mint_in_browser(base_url: str, platform: Platform, egress: str | None
         ) from exc
     finally:
         await client.aclose()
-
-
-async def _mint_natively(platform: Platform, egress: str | None) -> Any:
-    """A Bilibili guest, over plain HTTP: no browser involved.
-
-    Through a transport of its own, closed afterwards, so the TLS profile the
-    jar is handed back with is the one that obtained it - the same client the
-    worker's minter uses.
-    """
-    transport = WreqTransport()
-    try:
-        return await NativeMinter(transport).mint(platform, proxy_url=egress)
-    except NativeMintFailed as exc:
-        raise UpstreamRiskControl(
-            "Bilibili did not hand out a guest session right now",
-            details={"platform": platform.value},
-        ) from exc
-    finally:
-        await transport.close()
 
 
 __all__ = ["router"]

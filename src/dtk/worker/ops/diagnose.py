@@ -96,9 +96,7 @@ async def run(
     smoke: SmokeRunner | None = None
     smoke_platform: Platform | None = None
     if include_smoke:
-        smoke_platform = requested_platform(params) or await choose_smoke_platform(
-            session, browser=rpc is not None
-        )
+        smoke_platform = requested_platform(params) or await choose_smoke_platform(session)
         smoke = partial(
             pipeline.smoke,
             session=session,

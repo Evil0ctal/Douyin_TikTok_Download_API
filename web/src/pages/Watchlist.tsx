@@ -67,18 +67,14 @@ const PLACEHOLDER: Readonly<Record<Platform, Record<Kind, string>>> = {
     author: 'https://www.tiktok.com/@handle',
     content: 'https://www.tiktok.com/@handle/video/7408915107113127220',
   },
-  bilibili: {
-    author: 'https://space.bilibili.com/2',
-    content: 'https://www.bilibili.com/video/BV1xx411c7mD',
-  },
 }
 
 /**
  * Whether the box holds a bare id rather than something to parse.
  *
  * Every id these platforms use for an author or a post - sec_user_id, secUid,
- * a numeric mid, a BV id, a post id - is letters, digits, `_` and `-`. A link
- * has a `/` or a `.` in it, and share text has spaces.
+ * a post id - is letters, digits, `_` and `-`. A link has a `/` or a `.` in
+ * it, and share text has spaces.
  */
 const BARE_ID = /^[\w-]+$/
 
@@ -124,8 +120,8 @@ interface WatchList {
 /**
  * Where the library keeps what this entry collects, or null.
  *
- * A post is keyed the same way in both. An author is too on Douyin and
- * Bilibili, where the id watched is the id archived. Not on TikTok: the post
+ * A post is keyed the same way in both. An author is too on Douyin, where the
+ * id watched is the id archived. Not on TikTok: the post
  * list takes the `secUid`, and the archive keys TikTok authors by their
  * numeric id, so a link by the watched id would open an empty library.
  */

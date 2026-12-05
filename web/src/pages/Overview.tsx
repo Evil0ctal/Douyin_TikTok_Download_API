@@ -784,9 +784,9 @@ interface AlertsProps {
  *
  * A platform nobody set up is said once, and only while something is coming:
  * one this instance cannot mint, or mints nothing for on purpose, is not an
- * alert at all. An instance run without the browser container - a supported
- * way to run it, for Bilibili alone - was told on every visit that it had no
- * Douyin and no TikTok identity, as if either were a fault.
+ * alert at all. An instance run without the browser container on cookies
+ * imported for one platform - a supported way to run it - was told on every
+ * visit that it had no identity for the other, as if that were a fault.
  */
 function Alerts({
   poolKnown,
@@ -1159,7 +1159,7 @@ function poolSetup(level: PoolLevel | undefined): ReadonlyMap<string, PlatformSe
   if (!level) return setup
   for (const row of level.platforms) {
     setup.set(row.platform, {
-      canMint: row.can_mint ?? level.can_mint,
+      canMint: level.can_mint,
       auto: row.auto,
       minting: row.minting,
       backoff: level.activity.backoffs?.[row.platform] ?? null,

@@ -97,22 +97,20 @@ async def test_a_backoff_is_visible_and_carries_its_own_lifetime(redis_client) -
     snapshot = await mint_log.snapshot()
     assert snapshot["backoffs"]["douyin"]["failures"] == 3
     assert snapshot["backoffs"]["tiktok"]["until"]
-    assert "bilibili" not in snapshot["backoffs"]
     assert snapshot["backoff"]["failures"] == 3
     for platform in (Platform.DOUYIN, Platform.TIKTOK):
         assert 0 < await get_redis().ttl(mint_log.backoff_key(platform)) <= 120
 
 
-async def test_a_success_lifts_the_backoff_of_its_own_route_only(redis_client) -> None:
+async def test_a_success_lifts_only_the_backoffs_it_names(redis_client) -> None:
     await mint_log.backing_off(
         (Platform.DOUYIN, Platform.TIKTOK), route="browser", failures=3, seconds=120
     )
-    await mint_log.backing_off((Platform.BILIBILI,), route="native", failures=1, seconds=60)
 
-    await mint_log.recovered((Platform.DOUYIN, Platform.TIKTOK))
+    await mint_log.recovered((Platform.DOUYIN,))
 
     snapshot = await mint_log.snapshot()
-    assert set(snapshot["backoffs"]) == {"bilibili"}
+    assert set(snapshot["backoffs"]) == {"tiktok"}
 
 
 async def test_an_unreadable_entry_is_skipped_not_fatal(redis_client) -> None:

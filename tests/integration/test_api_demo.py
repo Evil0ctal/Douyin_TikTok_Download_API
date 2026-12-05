@@ -546,8 +546,8 @@ async def test_the_demo_console_still_cannot_read_the_demo_state(api_app: Any, c
 async def test_a_key_minted_by_an_older_release_is_reported_as_missing_scopes(
     api_app: Any, client: Any
 ) -> None:
-    """A demo published before 5.1.6 kept refusing Bilibili, and nothing on
-    the console said a reissue would fix it."""
+    """A demo key minted before a scope existed kept refusing what that scope
+    opens, and nothing on the console said a reissue would fix it."""
     await _provision(api_app)
     _set_demo(api_app, True)
     async with session_scope() as session:
@@ -555,11 +555,11 @@ async def test_a_key_minted_by_an_older_release_is_reported_as_missing_scopes(
         assert account is not None
         key = await demo.find_key(session, account.id)
         assert key is not None
-        key.scopes = [Scope.DOUYIN_READ.value, Scope.TIKTOK_READ.value]
+        key.scopes = [Scope.DOUYIN_READ.value]
     await signed_in(client)
 
     stale = envelope(await client.get("/api/v1/admin/demo"))["data"]
-    assert stale["missing_scopes"] == [Scope.BILIBILI_READ.value]
+    assert stale["missing_scopes"] == [Scope.TIKTOK_READ.value]
 
     rotated = envelope(await client.post("/api/v1/admin/demo/rotate"))["data"]
     assert rotated["missing_scopes"] == []

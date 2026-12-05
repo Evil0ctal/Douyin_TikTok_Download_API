@@ -90,9 +90,9 @@ function storedValue(value: number, global: number): number {
  * counted by rows sits at its target while serving nothing.
  *
  * Each platform also says how many of its logins rotation can reach. Douyin
- * pages an author's posts, and Bilibili a video's comments, only for a login;
- * with none in rotation those answer IDENTITY_LOGIN_REQUIRED, and until this
- * line the error was the first anybody heard of it.
+ * pages an author's posts only for a login; with none in rotation those answer
+ * IDENTITY_LOGIN_REQUIRED, and until this line the error was the first anybody
+ * heard of it.
  */
 export function RefillCard({
   canManage,
@@ -206,10 +206,6 @@ export function RefillCard({
   }
 
   const { can_mint: canMint, platforms } = query.data
-  // The browser decides Douyin and TikTok; Bilibili is minted without one, so
-  // "can anything be minted here" is per platform now.
-  const rowCanMint = (row: PoolPlatform): boolean => row.can_mint ?? canMint
-  const anyCanMint = platforms.some(rowCanMint)
   const global = { minimum: query.data.min_size, target: query.data.target_size }
 
   const writes: Array<{ key: string; value: number }> = []
@@ -252,7 +248,7 @@ export function RefillCard({
       <div className={styles.refill}>
         <span className={styles.refillTitle}>{t('console:identity.refill.title')}</span>
         <span className={styles.refillSpacer} />
-        {anyCanMint && canManage ? (
+        {canMint && canManage ? (
           <>
             {Object.keys(drafts).length > 0 ? (
               <Button
@@ -287,7 +283,7 @@ export function RefillCard({
             <RefillRow
               row={row}
               draft={drafts[row.platform] ?? draftOf(row)}
-              canMint={rowCanMint(row)}
+              canMint={canMint}
               canManage={canManage}
               globalMinimum={global.minimum}
               disabled={!canManage || save.isPending || reset.isPending}
@@ -304,7 +300,7 @@ export function RefillCard({
               <PlatformActivity
                 activity={query.data.activity}
                 platform={row.platform}
-                canMint={rowCanMint(row)}
+                canMint={canMint}
               />
             </div>
           </div>
@@ -312,14 +308,12 @@ export function RefillCard({
       </div>
 
       <p className={styles.refillHint}>
-        {platforms.every(rowCanMint)
+        {canMint
           ? t('console:identity.refill.description', {
               minimum: global.minimum,
               target: global.target,
             })
-          : anyCanMint
-            ? t('console:identity.refill.nativeOnly')
-            : t('console:identity.refill.noBrowser')}{' '}
+          : t('console:identity.refill.noBrowser')}{' '}
         {t('console:identity.refill.usableHint', { streak: query.data.max_fail_streak })}
       </p>
     </Card>
@@ -468,8 +462,8 @@ function RefillRow({
  * when it is none.
  *
  * Warned only where some endpoint refuses a guest outright - Douyin's author
- * posts, Bilibili's comments and replies, past the first page. TikTok has no
- * such endpoint, so zero logins there is a fact rather than a fault.
+ * posts past the first page. TikTok has no such endpoint, so zero logins there
+ * is a fact rather than a fault.
  */
 function LoginLine({
   row,
@@ -524,8 +518,8 @@ function LoginLine({
  *
  * Its own line per platform rather than one strip for the card. The strip
  * mixed every platform's attempts into one row of bars and showed one backoff
- * for all of them, when the worker rests the browser and plain HTTP
- * separately - so a down browser read as Bilibili failing too.
+ * for all of them, when the worker rests each platform separately - so one
+ * platform's failures read as every platform's.
  *
  * The attempts come from the worker through Redis, because a failed mint writes
  * no identity row. That asymmetry is the whole reason this exists: a success is

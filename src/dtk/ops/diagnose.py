@@ -52,7 +52,6 @@ from dtk.core.logging import get_logger
 from dtk.core.types import DEFAULT_LANGUAGE, IdentityState, Language, Platform
 from dtk.i18n.catalog import t
 from dtk.identity.minting.client import BrowserRpcClient
-from dtk.identity.minting.native import NATIVE_MINT_PLATFORMS
 from dtk.ops import sidecars
 from dtk.ops._sql import safe_execute, safe_scalar
 from dtk.ops.health import (
@@ -70,13 +69,11 @@ from dtk.signing.registry import Comparison, ShadowSkip, SignerRegistry
 log = get_logger(__name__)
 
 #: Reached directly, without a proxy, to tell "no internet" from "bad proxy".
-#: One per platform. Bilibili was served for a release before it was listed
-#: here, so an instance that only spoke to Bilibili was graded on two domains
-#: it never used and not on the one it did.
+#: One per platform: an instance that only speaks to one of them must not be
+#: graded on a domain it never uses and not on the one it does.
 DEFAULT_EGRESS_TARGETS: Final[tuple[str, ...]] = (
     "https://www.douyin.com/",
     "https://www.tiktok.com/",
-    "https://www.bilibili.com/",
 )
 
 #: Echo service used to learn a proxy's exit address. Overridable because some
@@ -118,8 +115,7 @@ _HEADER_RE = re.compile(
 # Cookie and signature parameters wherever they appear in free text.
 _PARAM_RE = re.compile(
     r"(?i)\b(sessionid(?:_ss)?|sid_guard|sid_tt|uid_tt|odin_tt|passport_csrf_token|ttwid|"
-    r"msToken|a_bogus|X-Bogus|X-Dynosaur|X-Gnarly|_signature|verifyFp|s_v_web_id|"
-    r"SESSDATA|bili_jct|buvid3|buvid4|w_rid)"
+    r"msToken|a_bogus|X-Bogus|X-Dynosaur|X-Gnarly|_signature|verifyFp|s_v_web_id)"
     r"\s*[=:]\s*([^\s;,&\"'\]}]+)"
 )
 # Full API keys: dtk_<prefix>_<secret>. The prefix is public and is kept so a
@@ -835,20 +831,18 @@ async def check_smoke(ctx: DiagnoseContext) -> StepResult:
     )
 
 
-async def choose_smoke_platform(session: AsyncSession | None, *, browser: bool) -> Platform:
+async def choose_smoke_platform(session: AsyncSession | None) -> Platform:
     """The platform the end-to-end step should fetch from, when nobody said.
 
-    It was always Douyin. On an instance that only keeps Bilibili identities -
-    which is any instance without the browser container, since Bilibili is the
-    one platform minted over plain HTTP - the smoke step then failed with "no
-    usable douyin identity": true, and about a platform the instance was never
-    meant to serve, while the one it does serve went untested.
+    It was always Douyin. On an instance that only keeps identities for another
+    platform, the smoke step then failed with "no usable douyin identity":
+    true, and about a platform the instance was never meant to serve, while
+    the one it does serve went untested.
 
     So: the platform with the most active identities in rotation, because that
     is the traffic this instance actually carries and a reserved account is
-    not one rotation would hand out. Ties go to the platform listed first. With
-    no usable identity anywhere, the platform the instance could still mint for
-    - Douyin with a browser, a natively minted one without.
+    not one rotation would hand out. Ties go to the platform listed first, and
+    with no usable identity anywhere that is Douyin.
     """
     rows = (
         await safe_execute(
@@ -864,10 +858,6 @@ async def choose_smoke_platform(session: AsyncSession | None, *, browser: bool) 
     busiest = max(Platform, key=lambda platform: counts.get(platform.value, 0))
     if counts.get(busiest.value, 0) > 0:
         return busiest
-    if not browser:
-        native = [platform for platform in Platform if platform in NATIVE_MINT_PLATFORMS]
-        if native:
-            return native[0]
     return Platform.DOUYIN
 
 

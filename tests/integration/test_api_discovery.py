@@ -25,7 +25,6 @@ pytestmark = pytest.mark.integration
 
 DOUYIN_ID = "7123456789012345678"
 TIKTOK_ID = "7123456789012345679"
-BILIBILI_ID = "BV1xx411c7mD"
 
 
 async def queued(response: Any) -> Task:
@@ -43,7 +42,7 @@ async def queued(response: Any) -> Task:
 
 @pytest.mark.parametrize(
     ("platform", "post"),
-    [("douyin", DOUYIN_ID), ("tiktok", TIKTOK_ID), ("bilibili", BILIBILI_ID)],
+    [("douyin", DOUYIN_ID), ("tiktok", TIKTOK_ID)],
 )
 async def test_related_posts_queue_under_each_platforms_endpoint(
     client: Any, platform: str, post: str
@@ -128,13 +127,6 @@ async def test_the_posts_of_a_sound_carry_the_page(client: Any) -> None:
     )
     assert row.params["cursor"] == "13"
     assert row.params["count"] == 12
-
-
-async def test_bilibili_has_no_sounds(client: Any) -> None:
-    await signed_in(client)
-    response = await client.get("/api/v1/bilibili/music", params={"music_id": MUSIC_ID})
-    assert error_code(response) == "UNSUPPORTED_CONTENT"
-    assert envelope(response)["error"]["details"]["supported"] == ["douyin", "tiktok"]
 
 
 async def test_a_sound_id_is_a_number(client: Any) -> None:
@@ -243,18 +235,15 @@ async def test_douyin_does_not_offer_the_posts_under_a_hashtag(client: Any) -> N
 # --------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("platform", ["tiktok", "bilibili"])
 @pytest.mark.parametrize(
     ("path", "endpoint"), [("search/posts", "search_posts"), ("search/users", "search_authors")]
 )
-async def test_a_search_queues_its_keyword(
-    client: Any, platform: str, path: str, endpoint: str
-) -> None:
+async def test_a_search_queues_its_keyword(client: Any, path: str, endpoint: str) -> None:
     await signed_in(client)
     row = await queued(
-        await client.get(f"/api/v1/{platform}/{path}", params={"keyword": "  cat  ", "cursor": "2"})
+        await client.get(f"/api/v1/tiktok/{path}", params={"keyword": "  cat  ", "cursor": "2"})
     )
-    assert row.endpoint == f"{platform}.{endpoint}"
+    assert row.endpoint == f"tiktok.{endpoint}"
     assert row.params["keyword"] == "cat"
     assert row.params["cursor"] == "2"
 
@@ -270,13 +259,13 @@ async def test_douyin_does_not_offer_search(client: Any) -> None:
     await signed_in(client)
     response = await client.get("/api/v1/douyin/search/posts", params={"keyword": "cat"})
     assert error_code(response) == "UNSUPPORTED_CONTENT"
-    assert envelope(response)["error"]["details"]["supported"] == ["bilibili", "tiktok"]
+    assert envelope(response)["error"]["details"]["supported"] == ["tiktok"]
 
 
-async def test_bilibili_search_refuses_its_page_ceiling(client: Any) -> None:
+async def test_a_search_refuses_the_platforms_page_ceiling(client: Any) -> None:
     await signed_in(client)
     response = await client.get(
-        "/api/v1/bilibili/search/users", params={"keyword": "cat", "count": 21}
+        "/api/v1/tiktok/search/users", params={"keyword": "cat", "count": 36}
     )
     assert error_code(response) == "INVALID_PARAM"
 
@@ -291,7 +280,6 @@ async def test_bilibili_search_refuses_its_page_ceiling(client: Any) -> None:
     [
         ("douyin", "MS4wLjABAAAAexample"),
         ("tiktok", "MS4wLjABAAAAexample"),
-        ("bilibili", "946974"),
     ],
 )
 async def test_an_authors_mixes_queue(client: Any, platform: str, author: str) -> None:
@@ -307,16 +295,11 @@ async def test_an_authors_mixes_are_read_out_of_a_profile_link(client: Any) -> N
     await signed_in(client)
     row = await queued(
         await client.get(
-            "/api/v1/bilibili/user/mixes", params={"url": "https://space.bilibili.com/946974"}
+            "/api/v1/douyin/user/mixes",
+            params={"url": "https://www.douyin.com/user/MS4wLjABAAAAexample"},
         )
     )
-    assert row.params["sec_user_id"] == "946974"
-
-
-async def test_a_bilibili_season_is_a_mix(client: Any) -> None:
-    await signed_in(client)
-    row = await queued(await client.get("/api/v1/bilibili/mix/posts", params={"mix_id": "7039840"}))
-    assert row.endpoint == "bilibili.mix_posts"
+    assert row.params["sec_user_id"] == "MS4wLjABAAAAexample"
 
 
 # --------------------------------------------------------------------------
@@ -329,7 +312,6 @@ async def test_a_bilibili_season_is_a_mix(client: Any) -> None:
     [
         ("douyin", "https://live.douyin.com/615171448842?show_type=live_cover", "615171448842"),
         ("tiktok", "https://www.tiktok.com/@ventisfit/live", "ventisfit"),
-        ("bilibili", "https://live.bilibili.com/173551", "173551"),
     ],
 )
 async def test_a_live_room_is_read_out_of_its_link(
@@ -352,9 +334,7 @@ async def test_a_live_room_needs_a_room(client: Any) -> None:
     assert error_code(await client.get("/api/v1/douyin/live")) == "INVALID_PARAM"
 
 
-@pytest.mark.parametrize(
-    ("platform", "room"), [("douyin", "abc"), ("bilibili", "room"), ("tiktok", "@")]
-)
+@pytest.mark.parametrize(("platform", "room"), [("douyin", "abc"), ("tiktok", "@")])
 async def test_a_room_that_cannot_be_one_is_refused_before_it_queues(
     client: Any, platform: str, room: str
 ) -> None:
@@ -423,14 +403,6 @@ async def test_a_status_list_that_cannot_be_one_is_refused(
     assert error_code(response) == "INVALID_PARAM"
 
 
-async def test_bilibili_has_no_way_to_check_many_rooms(client: Any) -> None:
-    await signed_in(client)
-    response = await client.get(
-        "/api/v1/bilibili/live/status", params={"live_ids": "7300000000000000101"}
-    )
-    assert error_code(response) == "UNSUPPORTED_CONTENT"
-
-
 async def test_a_douyin_ranking_queues_by_its_broadcast(client: Any) -> None:
     await signed_in(client)
     response = await client.get(
@@ -448,18 +420,11 @@ async def test_a_ranking_needs_a_broadcast_that_is_a_number(client: Any) -> None
     assert error_code(response) == "INVALID_PARAM"
 
 
-@pytest.mark.parametrize("platform", ["tiktok", "bilibili"])
-async def test_only_douyin_ranks_a_room(client: Any, platform: str) -> None:
+async def test_only_douyin_ranks_a_room(client: Any) -> None:
     await signed_in(client)
     response = await client.get(
-        f"/api/v1/{platform}/live/ranking", params={"live_id": "7400000000000000101"}
+        "/api/v1/tiktok/live/ranking", params={"live_id": "7400000000000000101"}
     )
-    assert error_code(response) == "UNSUPPORTED_CONTENT"
-
-
-async def test_bilibili_has_no_broadcast_id(client: Any) -> None:
-    await signed_in(client)
-    response = await client.get("/api/v1/bilibili/live", params={"live_id": "173551"})
     assert error_code(response) == "UNSUPPORTED_CONTENT"
 
 
@@ -478,7 +443,7 @@ async def test_each_douyin_board_queues(client: Any, board: str) -> None:
 
 async def test_the_board_defaults_to_hot(client: Any) -> None:
     await signed_in(client)
-    row = await queued(await client.get("/api/v1/bilibili/trending"))
+    row = await queued(await client.get("/api/v1/douyin/trending"))
     assert row.params["board"] == "hot"
 
 
@@ -488,14 +453,8 @@ async def test_a_board_that_does_not_exist_is_refused(client: Any) -> None:
     assert error_code(response) == "INVALID_PARAM"
 
 
-async def test_bilibili_refuses_a_board_it_does_not_have(client: Any) -> None:
-    await signed_in(client)
-    response = await client.get("/api/v1/bilibili/trending", params={"board": "society"})
-    assert error_code(response) == "INVALID_PARAM"
-
-
 async def test_tiktok_has_no_trending_board(client: Any) -> None:
     await signed_in(client)
     response = await client.get("/api/v1/tiktok/trending")
     assert error_code(response) == "UNSUPPORTED_CONTENT"
-    assert envelope(response)["error"]["details"]["supported"] == ["bilibili", "douyin"]
+    assert envelope(response)["error"]["details"]["supported"] == ["douyin"]

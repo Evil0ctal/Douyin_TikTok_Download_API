@@ -169,10 +169,11 @@ def _credentials(scopes: tuple[str, ...], prefix: str = "abcd1234") -> demo.Demo
 
 
 class TestMissingScopes:
-    def test_a_key_minted_before_bilibili_is_missing_its_read(self) -> None:
-        """The 5.1.6 upgrade: a demo published earlier kept refusing Bilibili."""
-        held = (Scope.DOUYIN_READ.value, Scope.TIKTOK_READ.value)
-        assert demo_route._missing_scopes(_credentials(held)) == [Scope.BILIBILI_READ.value]
+    def test_a_key_minted_before_a_read_scope_existed_is_missing_it(self) -> None:
+        """An upgrade does not touch a published key, so one minted before a
+        platform's read scope existed went on refusing that platform."""
+        held = (Scope.DOUYIN_READ.value,)
+        assert demo_route._missing_scopes(_credentials(held)) == [Scope.TIKTOK_READ.value]
 
     def test_a_current_key_is_missing_nothing(self) -> None:
         held = tuple(scope.value for scope in demo.DEMO_KEY_SCOPES)

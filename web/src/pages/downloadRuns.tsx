@@ -15,9 +15,8 @@ import styles from './Downloads.module.css'
  * Two things went wrong with that, and they are why this is a module now.
  *
  * **A failure late in the walk discarded everything before it.** Douyin pages
- * an author's posts past the first only for a signed-in identity, and so does
- * Bilibili for comments and replies: page two answers 503
- * IDENTITY_LOGIN_REQUIRED. The loop threw, the posts from page one were thrown
+ * an author's posts past the first only for a signed-in identity: page two
+ * answers 503 IDENTITY_LOGIN_REQUIRED. The loop threw, the posts from page one were thrown
  * away with it, and nothing was queued - for an author whose first twenty
  * posts had been read successfully. A walk now ends where it can, keeps what
  * it has, and says why it stopped.
@@ -205,9 +204,8 @@ function SignInLink({ platform }: { platform: Platform }) {
   )
 }
 
-/** Which guest note fits: the two endpoints where a guest measurably gets less. */
+/** Which guest note fits: the one endpoint where a guest measurably gets less. */
 function guestKey(run: RunState): string {
-  if (run.kind === 'comments' && run.platform === 'bilibili') return 'bilibiliComments'
   if (run.kind === 'author' && run.platform === 'douyin') return 'douyinAuthor'
   return 'generic'
 }

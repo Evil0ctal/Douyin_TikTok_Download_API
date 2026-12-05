@@ -32,15 +32,7 @@ import { cn } from '@/lib/cn'
 import { asPlatform, libraryPostHref, patchParams } from '@/lib/contentLinks'
 import { API_V1, paths } from '@/lib/endpoints'
 import { POLL } from '@/lib/query'
-import {
-  AVID,
-  BVID,
-  DIGITS,
-  SEC_UID,
-  TargetError,
-  expandPostLink,
-  resolveLink,
-} from '@/lib/targets'
+import { DIGITS, SEC_UID, TargetError, expandPostLink, resolveLink } from '@/lib/targets'
 import {
   DOWNLOAD_STATES,
   PAGE_CEILING,
@@ -50,7 +42,6 @@ import {
 } from '@/lib/types'
 
 import styles from './Downloads.module.css'
-import { BILIBILI_LINK, PartPicker, partFromLink } from './downloadParts'
 import {
   NO_TALLY,
   RunReport,
@@ -160,29 +151,19 @@ const LIVE: ReadonlySet<string> = new Set(['queued', 'running'])
 /**
  * What the box holds, read before anything is sent.
  *
- * `fixed` is the platform the text itself names, which only a Bilibili BV or
- * av id does; null means the platform menu decides. A link is resolved by the
- * server's parser, which knows every host this build accepts.
+ * A bare id says nothing about its platform, so the platform menu decides. A
+ * link is resolved by the server's parser, which knows every host this build
+ * accepts.
  */
-type TargetShape =
-  | { kind: 'empty' }
-  | { kind: 'link' }
-  | { kind: 'bare'; id: string; fixed: Platform | null }
+type TargetShape = { kind: 'empty' } | { kind: 'link' } | { kind: 'bare'; id: string }
 
 function shapeOf(text: string, wantsAuthor: boolean): TargetShape {
   const trimmed = text.trim()
   if (!trimmed) return { kind: 'empty' }
-  if (wantsAuthor) {
-    // Douyin's sec_user_id and TikTok's secUid share a shape, and Bilibili's
-    // mid is plain digits - none of them says which platform it came from.
-    return SEC_UID.test(trimmed) || DIGITS.test(trimmed)
-      ? { kind: 'bare', id: trimmed, fixed: null }
-      : { kind: 'link' }
-  }
-  if (BVID.test(trimmed) || AVID.test(trimmed)) {
-    return { kind: 'bare', id: trimmed, fixed: 'bilibili' }
-  }
-  return DIGITS.test(trimmed) ? { kind: 'bare', id: trimmed, fixed: null } : { kind: 'link' }
+  // Douyin's sec_user_id and TikTok's secUid share a shape, so neither says
+  // which platform it came from; nor does a post id's run of digits.
+  const bare = wantsAuthor ? SEC_UID.test(trimmed) : DIGITS.test(trimmed)
+  return bare ? { kind: 'bare', id: trimmed } : { kind: 'link' }
 }
 
 /** Hand the browser a file. The archive export does the same thing. */
@@ -214,17 +195,14 @@ const STORAGE_KEY = ['downloads', 'storage'] as const
  * for a bare author id too, because Douyin's `sec_user_id` and TikTok's
  * `secUid` are the same `MS4wLjABAAAA…` shape and nothing in the string says
  * which platform it came from. With the menu greyed out at its default, every
- * author download went to Douyin and TikTok was unreachable. Bilibili's
- * numeric `mid` was the same mistake again, later: refused as a link, with
- * the menu that should have said "bilibili" disabled.
+ * author download went to Douyin and TikTok was unreachable.
  *
  * An empty box counts as using the menu: it is the platform whatever is typed
  * next will be read as. A link does not - the link settles it, and the API
- * refuses a link that disagrees with the menu rather than guessing. Nor does a
- * BV id, which names its platform itself.
+ * refuses a link that disagrees with the menu rather than guessing.
  */
 function usesPlatformMenu(shape: TargetShape): boolean {
-  return shape.kind === 'empty' || (shape.kind === 'bare' && shape.fixed === null)
+  return shape.kind !== 'link'
 }
 
 /** What starting one post's download answers. */
@@ -241,26 +219,10 @@ function postRequest(
   text: string,
   platform: Platform,
   skipExisting: boolean,
-  part: number | null,
 ): Record<string, unknown> {
-  // Built in one place on purpose: a field only some posts take - Bilibili's
-  // part number - belongs here, beside the target it narrows. Sent only when
-  // it says something: the first part is what a plain request stores.
-  const narrowed = part !== null && part > 1 ? { part } : {}
   return shape.kind === 'bare'
-    ? {
-        platform: shape.fixed ?? platform,
-        content_id: shape.id,
-        skip_existing: skipExisting,
-        ...narrowed,
-      }
-    : { url: text.trim(), skip_existing: skipExisting, ...narrowed }
-}
-
-/** Whether this target is a Bilibili video, the one kind that has parts. */
-function isBilibiliPost(shape: TargetShape, text: string, platform: Platform): boolean {
-  if (shape.kind === 'bare') return (shape.fixed ?? platform) === 'bilibili'
-  return shape.kind === 'link' && BILIBILI_LINK.test(text)
+    ? { platform, content_id: shape.id, skip_existing: skipExisting }
+    : { url: text.trim(), skip_existing: skipExisting }
 }
 
 interface DownloadFile {
@@ -314,8 +276,6 @@ interface DownloadRow {
   id: string
   platform: string
   content_id: string
-  /** Which part of a Bilibili video uploaded in several; null is the first. */
-  part?: number | null
   author_uid: string
   state: DownloadState
   directory: string
@@ -465,8 +425,6 @@ export default function Downloads() {
   //: A link or a post id. One box, because the share sheet gives a link and
   //: asking which one you have is asking you to classify your own clipboard.
   const [target, setTarget] = useState('')
-  //: Which part of a Bilibili video, as text; empty is the first part.
-  const [part, setPart] = useState('')
   //: How many duplicates a dry run found, while the confirmation is up.
   const [deduping, setDeduping] = useState<number | null>(null)
   const [mode, setMode] = useState<DownloadMode>('post')
@@ -582,18 +540,17 @@ export default function Downloads() {
    *
    * People have a link far more often than an id - the share sheet gives a
    * link - and asking which one this is would be asking them to classify their
-   * own clipboard. Digits and a Bilibili BV or av id are ids, anything else is
-   * a link, and the API refuses either if it cannot make sense of it.
+   * own clipboard. Digits are an id, anything else is a link, and the API
+   * refuses either if it cannot make sense of it.
    */
   const shape = shapeOf(target, active.wants === 'author')
 
   const start = useApiMutation<DownloadStarted, void>(
     async () => {
-      const narrowed = part ? Number(part) : null
       const send = (body: Record<string, unknown>) =>
         apiPost<DownloadStarted>(paths.downloads.create, body, { awaitTask: false })
       try {
-        return await send(postRequest(shape, target, platform, skipExisting, narrowed))
+        return await send(postRequest(shape, target, platform, skipExisting))
       } catch (error) {
         // The share sheet's text carries a short link, and the endpoint refuses
         // one: it cannot know the post without following it. Asking the server
@@ -607,14 +564,14 @@ export default function Downloads() {
           if (!(problem instanceof TargetError)) throw problem
           throw new Error(t('downloads.target.expected.video'), { cause: problem })
         }
-        const resolved: TargetShape = { kind: 'bare', id: post.id, fixed: post.platform }
-        return await send(postRequest(resolved, target, platform, skipExisting, narrowed))
+        return await send(
+          postRequest({ kind: 'bare', id: post.id }, target, post.platform, skipExisting),
+        )
       }
     },
     {
       onSuccess: (result) => {
         setTarget('')
-        setPart('')
         refresh()
         toast.success(
           // Three outcomes worth telling apart: it is already here, it has to
@@ -637,8 +594,8 @@ export default function Downloads() {
   /**
    * Turn whatever is in the box into a platform and an id.
    *
-   * A bare id is taken at face value with the platform menu beside it, or with
-   * the platform it names itself; anything else goes to /tools/parse-url, which
+   * A bare id is taken at face value with the platform menu beside it; anything
+   * else goes to /tools/parse-url, which
    * is the same allowlist the download endpoint uses, so an unrecognised host
    * never becomes a request.
    */
@@ -648,7 +605,7 @@ export default function Downloads() {
     // A bare author id is what the archive and the playground hand you and what
     // a scrape of somebody else's list contains - see `shapeOf`.
     const read = shapeOf(target, opts.author === true)
-    if (read.kind === 'bare') return { platform: read.fixed ?? platform, id: read.id }
+    if (read.kind === 'bare') return { platform, id: read.id }
     try {
       return await resolveLink(target.trim(), opts.author ? 'user' : 'video')
     } catch (error) {
@@ -746,8 +703,9 @@ export default function Downloads() {
    * It spends the identity pool like any other read, which is why the page
    * says how many pages it is about to ask for.
    *
-   * What was read is saved however the walk ended: Bilibili refuses a guest the
-   * second page, and the first page's comments are still the comments.
+   * What was read is saved however the walk ended: a page refused halfway
+   * through leaves the pages before it, and those comments are still the
+   * comments.
    */
   const runComments = async (): Promise<void> => {
     const flag = beginRun()
@@ -1044,7 +1002,6 @@ export default function Downloads() {
               </span>
               <div className={styles.cell} style={{ minWidth: 0, maxWidth: '310px' }}>
                 <span className="u-truncate" title={row.directory}>
-                  {row.part ? `P${row.part} · ` : ''}
                   {row.post?.title || row.content_id}
                 </span>
                 <span className={styles.sub}>
@@ -1269,19 +1226,12 @@ export default function Downloads() {
               `usesPlatformMenu`. A link says which platform it is and the API
               refuses one that disagrees with this rather than guessing, so the
               menu is disabled while a link is in the box; a bare id says
-              nothing, so it is not. A BV id says Bilibili, and the menu shows
-              it rather than a platform that will not be used. A link shows
-              that the link decides: left on its last value, a Bilibili link
-              sat beside a greyed-out "douyin". */}
+              nothing, so it is not. A link shows that the link decides: left
+              on its last value, a TikTok link would sit beside a
+              greyed-out "douyin". */}
           <Field id="download-platform" label={t('downloads.field.platform')}>
             <Select
-              value={
-                shape.kind === 'link'
-                  ? ''
-                  : shape.kind === 'bare' && shape.fixed
-                    ? shape.fixed
-                    : platform
-              }
+              value={shape.kind === 'link' ? '' : platform}
               disabled={!usesPlatformMenu(shape)}
               onChange={(event) => {
                 setPlatform(event.target.value as Platform)
@@ -1306,8 +1256,6 @@ export default function Downloads() {
               value={target}
               onChange={(event) => {
                 setTarget(event.target.value)
-                // A link to a later part says which; the picker starts there.
-                setPart(String(partFromLink(event.target.value) ?? ''))
               }}
               mono
               placeholder={t(`downloads.mode.${mode}.placeholder`)}
@@ -1338,18 +1286,6 @@ export default function Downloads() {
               setRun(null)
             }}
           />
-        ) : null}
-
-        {/* Keyed by the target, so a different video starts with no list. */}
-        {mode === 'post' && isBilibiliPost(shape, target, platform) ? (
-          <div className={styles.startOptions}>
-            <PartPicker
-              key={target.trim()}
-              query={shape.kind === 'bare' ? { aweme_id: shape.id } : { url: target.trim() }}
-              value={part}
-              onChange={setPart}
-            />
-          </div>
         ) : null}
 
         {/* How far to go, and what to skip. Both belong under the form rather
@@ -1595,10 +1531,7 @@ export default function Downloads() {
         onClose={() => {
           inspect(null)
         }}
-        title={
-          (inspected?.part ? `P${inspected.part} · ` : '') +
-          (inspected?.post?.title || inspected?.content_id || inspectingId || '')
-        }
+        title={inspected?.post?.title || inspected?.content_id || inspectingId || ''}
         description={inspected?.directory}
       >
         {inspected ? (

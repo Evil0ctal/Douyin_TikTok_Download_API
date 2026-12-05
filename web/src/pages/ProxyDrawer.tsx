@@ -22,8 +22,8 @@ import { OUTCOMES, type IdentityState, type Outcome, type RequestLogRow } from '
  * A row used to open nothing unless this browser had probed it in the current
  * session, so the questions somebody clicks a proxy to ask went unanswered:
  * why did it fail - the column clamps the reason to two lines - what is bound
- * to it, and is a platform refusing it. A 412 from Bilibili is a verdict on an
- * address, and every identity behind one proxy shares that address, so the
+ * to it, and is a platform refusing it. A refusal aimed at an address is a
+ * verdict on every identity behind the proxy, since they all share it, so the
  * request log filtered to this egress is the evidence.
  */
 

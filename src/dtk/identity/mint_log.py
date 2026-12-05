@@ -41,11 +41,8 @@ CURRENT_KEY: Final = "worker:mint:current"
 #: The last few attempts, newest first.
 RECENT_KEY: Final = "worker:mint:recent"
 #: Set while a backoff is holding the sweep off one platform; the platform
-#: follows the prefix. One per platform rather than one for the job: the
-#: worker rests each minting route on its own - the browser for Douyin and
-#: TikTok, plain HTTP for Bilibili - and a single shared key told the console
-#: that everything was resting when one route was, then cleared it when the
-#: other route minted.
+#: follows the prefix. One per platform, so each platform's row in the console
+#: reads its own state rather than a job-wide one.
 BACKOFF_PREFIX: Final = "worker:mint:backoff:"
 #: Set while the sweep keeps passing one platform over without trying, such as
 #: when every exit already carries one of its identities; the platform follows
@@ -157,8 +154,7 @@ async def backing_off(
     """Record that the sweep is holding off these platforms, and for how long.
 
     ``platforms`` are every platform minted by ``route``, because that is what
-    the worker rests: one failed browser mint holds off Douyin and TikTok
-    both, and Bilibili not at all.
+    the worker rests: one failed browser mint holds off Douyin and TikTok both.
 
     Given the same lifetime as the wait itself, so the key's presence IS the
     state: nothing has to compare a stored deadline against the clock, and a
@@ -183,11 +179,7 @@ async def backing_off(
 
 
 async def recovered(platforms: Iterable[Platform]) -> None:
-    """A mint on these platforms' route succeeded, so their backoff is over.
-
-    Only theirs: a Bilibili guest minted over HTTP says nothing about a browser
-    container that is still down.
-    """
+    """A mint on these platforms' route succeeded, so their backoff is over."""
     keys = [backoff_key(platform) for platform in platforms]
     if not keys:
         return

@@ -32,10 +32,6 @@ class TestRelatedPosts:
         assert built["itemID"] == "7123456789012345678"
         assert built["count"] == "16"
 
-    def test_bilibili_sends_the_bvid_and_no_size(self) -> None:
-        built = query("bilibili.related_posts", bvid="av170001", count=10)
-        assert built == {"bvid": "BV17x411w7KC"}
-
 
 class TestSounds:
     def test_the_two_tiktok_paths_spell_the_id_differently(self) -> None:
@@ -127,14 +123,7 @@ class TestSearch:
         with pytest.raises(InvalidParam):
             query("tiktok.search_posts", keyword="cat", cursor=cursor)
 
-    def test_bilibili_names_the_tab_it_searches(self) -> None:
-        posts = query("bilibili.search_posts", keyword="cat", cursor="2", count=20)
-        users = query("bilibili.search_authors", keyword="cat")
-        assert posts == {"search_type": "video", "keyword": "cat", "page": "2", "page_size": "20"}
-        assert users["search_type"] == "bili_user"
-        assert users["page"] == "1"
-
-    @pytest.mark.parametrize("endpoint", ["tiktok.search_posts", "bilibili.search_authors"])
+    @pytest.mark.parametrize("endpoint", ["tiktok.search_posts", "tiktok.search_authors"])
     def test_a_blank_keyword_is_refused_before_it_is_sent(self, endpoint: str) -> None:
         with pytest.raises(InvalidParam):
             query(endpoint, keyword="   ")
@@ -165,19 +154,6 @@ class TestMixes:
         built = query("tiktok.author_mixes", sec_uid="MS4wLjABAAAAx", count=20)
         assert built["secUid"] == "MS4wLjABAAAAx"
         assert built["cursor"] == "0"
-
-    def test_bilibili_pages_the_space_by_number(self) -> None:
-        built = query("bilibili.author_mixes", mid="946974", cursor="2", count=20)
-        assert built == {"mid": "946974", "page_num": "2", "page_size": "20"}
-
-    def test_a_bilibili_season_is_asked_for_whole(self) -> None:
-        """pn and ps change nothing (measured), so the cursor is not sent on."""
-        built = query("bilibili.mix_posts", season_id="7039840", cursor="3", count=5)
-        assert built == {"season_id": "7039840", "pn": "1", "ps": "20"}
-
-    def test_a_bilibili_season_id_is_a_number(self) -> None:
-        with pytest.raises(InvalidParam):
-            query("bilibili.mix_posts", season_id="abc")
 
 
 class TestLiveRooms:
@@ -288,12 +264,6 @@ class TestLiveRooms:
             query(endpoint, room_id="ventisfit")
         assert caught.value.details["field"] == "live_id"
 
-    def test_bilibili_follows_a_live_room_with_its_play_info(self) -> None:
-        request = get_adapter("bilibili").build_request("bilibili.live_streams", room_id="173551")
-        assert request["params"]["room_id"] == "173551"
-        assert request["params"]["qn"] == "10000"
-        assert request["headers"]["Referer"] == "https://live.bilibili.com/"
-
 
 class TestTrending:
     @pytest.mark.parametrize(
@@ -310,11 +280,6 @@ class TestTrending:
     ) -> None:
         built = query("douyin.trending", board=board)
         assert (built["board_type"], built["board_sub_type"]) == (board_type, sub_type)
-
-    def test_bilibili_has_one_board(self) -> None:
-        assert query("bilibili.trending", board="hot")["limit"] == "10"
-        with pytest.raises(InvalidParam):
-            query("bilibili.trending", board="society")
 
     def test_every_board_name_is_one_the_route_offers(self) -> None:
         from dtk.core.types import TrendingBoard

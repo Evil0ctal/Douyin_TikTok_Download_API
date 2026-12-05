@@ -302,7 +302,7 @@ def test_a_filter_defaults_to_matching_everything() -> None:
 def test_a_selection_narrows_to_exactly_those_posts() -> None:
     """What exporting the selected cards sends: posts picked across pages that
     share no filter."""
-    spec = archive.ArchiveFilter(keys=(("douyin", "7"), ("bilibili", "BV1xx411c7mD")))
+    spec = archive.ArchiveFilter(keys=(("douyin", "7"), ("tiktok", "7100000000000000001")))
     sql = str(archive._apply(select(ArchivedContent), spec).compile(dialect=postgresql.dialect()))
     assert "(archived_contents.platform, archived_contents.content_id) IN" in sql
 

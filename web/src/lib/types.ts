@@ -9,7 +9,7 @@
  * as a JavaScript number.
  */
 
-export const PLATFORMS = ['douyin', 'tiktok', 'bilibili'] as const
+export const PLATFORMS = ['douyin', 'tiktok'] as const
 export type Platform = (typeof PLATFORMS)[number]
 
 /**
@@ -17,12 +17,11 @@ export type Platform = (typeof PLATFORMS)[number]
  * API answers a larger `count` with a 400 rather than a short page, so anything
  * here that sends a fixed size has to stay under it. The comments save on
  * Downloads sent 50 everywhere, which TikTok had refused since its ceiling was
- * measured at 35, and Bilibili refuses above 20.
+ * measured at 35.
  */
 export const PAGE_CEILING: Readonly<Record<Platform, number>> = {
   douyin: 50,
   tiktok: 35,
-  bilibili: 20,
 }
 
 export const CONTENT_KINDS = ['video', 'image_album', 'live'] as const
@@ -58,7 +57,6 @@ export type UserRole = (typeof USER_ROLES)[number]
 export const SCOPES = [
   'douyin:read',
   'tiktok:read',
-  'bilibili:read',
   'identity:manage',
   'archive:read',
   'archive:export',

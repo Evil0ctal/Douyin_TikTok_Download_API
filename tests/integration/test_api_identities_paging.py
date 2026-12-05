@@ -40,9 +40,11 @@ DOUYIN_LOGIN = (
     "ttwid=1%7Cabcdefghijklmnop; sessionid=SYNTHETICsession0123; "
     "sid_guard=SYNTHETIC%7C1756134824%7C5184000%7Cx"
 )
-BILIBILI_LOGIN = (
-    "buvid3=SYNTHETIC-1234-5678-ABCDinfoc; "
-    "SESSDATA=SYNTHETICa1b2%2C1792300000%2Cabcd%2A42; bili_jct=SYNTHETICjct"
+TIKTOK_LOGIN = (
+    "ttwid=1%7Cabcdefghijklmnop; sessionid=SYNTHETICtiktok0123; "
+    "sid_guard=SYNTHETIC%7C1790000000%7C5184000%7Cx; "
+    "tt_chain_token=SYNTHETICchain; store-idc=useast5; "
+    f"msToken=SYNTHETICmsToken{'x' * 140}"
 )
 
 LIST = "/api/v1/admin/identities"
@@ -139,15 +141,15 @@ async def test_an_import_can_be_kept_out_of_rotation_from_the_start(client: Any)
 async def test_a_login_says_when_it_expires_and_a_guest_does_not(client: Any) -> None:
     await signed_in(client)
     guest = await make_identity(client)
-    login = await make_identity(client, BILIBILI_LOGIN, platform=Platform.BILIBILI)
+    login = await make_identity(client, TIKTOK_LOGIN, platform=Platform.TIKTOK)
 
     response = await client.get(LIST)
     rows = {row["id"]: row for row in envelope(response)["data"]}
 
     assert rows[guest]["expires_at"] is None
-    assert rows[login]["expires_at"] == "2026-10-18T05:06:40+00:00"
+    assert rows[login]["expires_at"] == "2026-11-20T14:13:20+00:00"
     assert rows[login]["session"]["verdict"] == "ok"
-    for secret in ("SYNTHETICa1b2", "SYNTHETICjct", "1234-5678-ABCD"):
+    for secret in ("SYNTHETICtiktok0123", "SYNTHETICchain", "SYNTHETICmsToken"):
         assert secret not in response.text
 
 
@@ -159,16 +161,16 @@ async def test_the_dry_run_reports_roles_and_the_platform_the_names_point_at(
         f"{LIST}/import",
         json={
             "platform": Platform.DOUYIN.value,
-            "cookies": BILIBILI_LOGIN,
+            "cookies": TIKTOK_LOGIN,
             "user_agent": CHROME_UA,
             "dry_run": True,
         },
     )
     report = envelope(response)["data"]["report"]
 
-    assert report["detected_platform"] == "bilibili"
-    assert report["cookie_roles"]["SESSDATA"] == "session"
-    assert report["cookie_roles"]["buvid3"] == "other"
+    assert report["detected_platform"] == "tiktok"
+    assert report["cookie_roles"]["sessionid"] == "session"
+    assert report["cookie_roles"]["tt_chain_token"] == "other"
 
 
 async def test_the_pool_level_counts_the_logins_rotation_can_reach(client: Any) -> None:
@@ -178,10 +180,10 @@ async def test_the_pool_level_counts_the_logins_rotation_can_reach(client: Any) 
 
     level = envelope(await client.get(f"{LIST}/pool"))["data"]
     douyin = next(row for row in level["platforms"] if row["platform"] == "douyin")
-    bilibili = next(row for row in level["platforms"] if row["platform"] == "bilibili")
+    tiktok = next(row for row in level["platforms"] if row["platform"] == "tiktok")
 
     assert douyin["logins"] == {"rotating": 1, "limited": 0, "reserved": 1, "cooling": 0}
     assert "douyin.author_posts" in douyin["login_required_for"]
-    assert bilibili["logins"]["rotating"] == 0
-    assert "bilibili.comments" in bilibili["login_required_for"]
+    assert tiktok["logins"]["rotating"] == 0
+    assert "tiktok.search_posts" in tiktok["login_required_for"]
     assert "backoffs" in level["activity"]

@@ -50,10 +50,9 @@ from dtk.core.errors import (
     UnsupportedContent,
 )
 from dtk.core.logging import get_logger
-from dtk.core.types import PLATFORM_READ_SCOPES, CommentSort, Platform, PopularBoard, Scope
+from dtk.core.types import PLATFORM_READ_SCOPES, Platform, Scope
 from dtk.i18n.messages import render_error
 from dtk.platforms.paging import max_page_size
-from dtk.services.download_requests import resolve_part
 from dtk.urls import ResourceKind, UrlKind, first_url, identify, require_content_id
 from dtk.worker import registry
 
@@ -82,8 +81,8 @@ COUNT_QUERY = Query(
     # go upstream to be read back as "this author has nothing".
     description=(
         "Items per page. The ceiling depends on the platform: Douyin serves up to 50, "
-        "TikTok refuses more than 35, Bilibili more than 20. Above it this is a 400 "
-        "naming the maximum, rejected rather than shortened."
+        "TikTok refuses more than 35. Above it this is a 400 naming the maximum, "
+        "rejected rather than shortened."
     ),
 )
 CURSOR_QUERY = Query(
@@ -141,7 +140,7 @@ IDENTITY_QUERY = Query(
 )
 PLATFORM_PATH = Path(
     description=(
-        "Platform the request is addressed to: douyin, tiktok or bilibili. Not every "
+        "Platform the request is addressed to: douyin or tiktok. Not every "
         "endpoint is served on every platform."
     )
 )
@@ -161,16 +160,13 @@ AWEME_ID_QUERY = Query(
 SEC_USER_ID_QUERY = Query(
     default=None,
     max_length=256,
-    description=(
-        "The author's stable id, as an alternative to url. On TikTok this is secUid; "
-        "on Bilibili, the numeric mid."
-    ),
+    description=("The author's stable id, as an alternative to url. On TikTok this is secUid."),
 )
 MIX_ID_QUERY = Query(
     min_length=1,
     max_length=64,
     description=(
-        "The mix, playlist or season to read: the mix_id /user/mixes returns. A post "
+        "The mix or playlist to read: the mix_id /user/mixes returns. A post "
         "carries it too, as mix_info on Douyin and playlistId on TikTok."
     ),
 )
@@ -178,31 +174,6 @@ COLLECTION_ID_QUERY = Query(
     min_length=1,
     max_length=64,
     description="The saved folder to read; ids come from /user/collections.",
-)
-SORT_QUERY = Query(
-    default=None,
-    description=(
-        "hot or new. Only Bilibili offers a choice; Douyin and TikTok rank comments "
-        "their own way, accept hot, and refuse new. Send the same value again with "
-        "the cursor of a later page."
-    ),
-)
-PART_QUERY = Query(
-    default=None,
-    ge=1,
-    le=1000,
-    description=(
-        "Bilibili only: which part of a video uploaded in several, from 1. A link's ?p= "
-        "says the same. The stream returned is that part's."
-    ),
-)
-BOARD_QUERY = Query(
-    default=PopularBoard.HOT,
-    description=(
-        "hot: popular now, paged by number. weekly: the weekly selection, newest issue "
-        "first; the cursor is the next older issue. precious: the editors' all-time "
-        "selection, one page. rank: the site-wide top 100, one page."
-    ),
 )
 COMMENT_ID_QUERY = Query(
     min_length=1,
@@ -279,7 +250,7 @@ def vet_url(url: str, *, expected: Platform | None = None) -> UrlKind:
             kind = identify(candidate)
     if not kind.allowed:
         raise InvalidUrl(
-            "not a supported Douyin, TikTok or Bilibili URL",
+            "not a supported Douyin or TikTok URL",
             details={"reason": "host_not_allowed"},
         )
     if expected is not None and kind.platform is not None and kind.platform is not expected:
@@ -463,7 +434,6 @@ async def video(
     platform: Platform = PLATFORM_PATH,
     url: str | None = URL_QUERY,
     aweme_id: str | None = AWEME_ID_QUERY,
-    part: int | None = PART_QUERY,
     include_raw: bool = RAW_QUERY,
     wait: float | None = WAIT_QUERY,
     proxy: str | None = PROXY_QUERY,
@@ -480,12 +450,10 @@ async def video(
 
     **Parameters**
 
-    - `platform` - `douyin`, `tiktok` or `bilibili`. Must match the link you pass.
+    - `platform` - `douyin` or `tiktok`. Must match the link you pass.
     - `url` - a link to the post. Text with a link inside it is accepted, so
       the clipboard content the apps produce can be sent unedited.
     - `aweme_id` - the post id, if you already have it.
-    - `part` - Bilibili only: which part of a video uploaded in several, from
-      1; a link's `?p=` says the same. The stream returned is that part's.
     - `include_raw` - also return the platform's own untouched payload.
     - `wait` - seconds to wait for the result. Omit it to get `202` and a task
       id to poll.
@@ -499,14 +467,10 @@ async def video(
     **Returns**
 
     The post's media URLs, cover, caption, statistics, author and timestamps,
-    normalized to the same shape for every platform. A Bilibili video lists its
-    parts in `parts`.
+    normalized to the same shape for every platform.
     """
     authorize(principal, platform)
     params = content_params(platform, url=url, aweme_id=aweme_id)
-    later = resolve_part(platform, part, url)
-    if later is not None:
-        params["part"] = later
     params["include_raw"] = include_raw
     return await operations.submit_and_wait(
         request,
@@ -533,7 +497,6 @@ async def comments(
     aweme_id: str | None = AWEME_ID_QUERY,
     cursor: str | None = CURSOR_QUERY,
     count: int | None = COUNT_QUERY,
-    sort: CommentSort | None = SORT_QUERY,
     include_raw: bool = RAW_QUERY,
     wait: float | None = WAIT_QUERY,
     proxy: str | None = PROXY_QUERY,
@@ -549,15 +512,12 @@ async def comments(
 
     **Parameters**
 
-    - `platform` - `douyin`, `tiktok` or `bilibili`. Must match the link you pass.
+    - `platform` - `douyin` or `tiktok`. Must match the link you pass.
     - `url` - a link to the post.
     - `aweme_id` - the post id, if you already have it.
     - `cursor` - the cursor returned by the previous page. Omit it for the
       first page; a response with no cursor is the last page.
     - `count` - comments per page.
-    - `sort` - `hot` (the default) or `new`. Only Bilibili offers `new`;
-      Douyin and TikTok answer it with `400 INVALID_PARAM`. A cursor belongs
-      to the order it was read in, so send the same `sort` with it.
     - `include_raw` - include each item's untouched platform payload. A page
       carries one per item, so this multiplies the response and everything
       that stores it; it is off by default for that reason.
@@ -582,7 +542,6 @@ async def comments(
             "cursor": cursor,
             "count": resolve_count(count, maximum=max_page_size(platform)),
             "include_raw": include_raw,
-            **registry.comment_sort_params(platform, sort),
         }
     )
     return await operations.submit_and_wait(
@@ -627,7 +586,7 @@ async def comment_replies(
 
     **Parameters**
 
-    - `platform` - `douyin`, `tiktok` or `bilibili`. Must match the link you pass.
+    - `platform` - `douyin` or `tiktok`. Must match the link you pass.
     - `comment_id` - the parent comment to read replies under.
     - `url` - a link to the post the comment is on.
     - `aweme_id` - that post's id, if you already have it.
@@ -675,134 +634,6 @@ async def comment_replies(
 
 
 @router.get(
-    "/{platform}/video/parts",
-    summary="The parts of a video",
-    openapi_extra={I18N_KEY: "content_parts", **ASYNC_RESPONSES},
-)
-async def video_parts(
-    request: Request,
-    platform: Platform = PLATFORM_PATH,
-    url: str | None = URL_QUERY,
-    aweme_id: str | None = AWEME_ID_QUERY,
-    include_raw: bool = RAW_QUERY,
-    wait: float | None = WAIT_QUERY,
-    proxy: str | None = PROXY_QUERY,
-    identity: str | None = IDENTITY_QUERY,
-    refresh: bool = REFRESH_QUERY,
-    explain: bool = EXPLAIN_QUERY,
-    principal: Principal = Depends(enforce_rate_limit),
-) -> Any:
-    """Every part of a video uploaded in several, in order. Bilibili only.
-
-    Identify the video by **either** `url` **or** `aweme_id`. A single-part
-    video lists its one part. The same list arrives with `/video` as `parts`;
-    this is the cheaper call when the list is all you need.
-
-    **Parameters**
-
-    - `platform` - `bilibili`. Douyin and TikTok answer `UNSUPPORTED_CONTENT`.
-    - `url` - a link to the video.
-    - `aweme_id` - the bvid (an `av` number is accepted too).
-    - `include_raw`, `wait`, `proxy`, `identity`, `refresh`, `explain` - as on
-      `/video`.
-
-    **Returns**
-
-    Each part's 1-based `part` number, `cid`, `title`, `duration_ms`, `width`
-    and `height`. Pass the number as `part` to `/video` for that part's stream,
-    or to `POST /api/v1/downloads` to store it.
-    """
-    authorize(principal, platform)
-    endpoint = supported(platform, Operation.CONTENT_PARTS)
-    params = content_params(platform, url=url, aweme_id=aweme_id)
-    params["include_raw"] = include_raw
-    return await operations.submit_and_wait(
-        request,
-        principal,
-        endpoint=endpoint,
-        params=params,
-        wait=resolve_wait(request, wait),
-        proxy=await resolve_request_proxy(request, proxy),
-        refresh=refresh,
-        explain=await resolve_explain(request, principal, explain),
-        identity=await resolve_request_identity(request, principal, identity, platform=platform),
-    )
-
-
-#: Which operation reads each board.
-_BOARDS: dict[PopularBoard, Operation] = {
-    PopularBoard.HOT: Operation.POPULAR,
-    PopularBoard.WEEKLY: Operation.POPULAR_WEEKLY,
-    PopularBoard.PRECIOUS: Operation.POPULAR_PRECIOUS,
-    PopularBoard.RANK: Operation.RANKING,
-}
-
-
-@router.get(
-    "/{platform}/popular",
-    summary="A site-curated list of posts",
-    openapi_extra={I18N_KEY: "popular", **ASYNC_RESPONSES},
-)
-async def popular(
-    request: Request,
-    platform: Platform = PLATFORM_PATH,
-    board: PopularBoard = BOARD_QUERY,
-    cursor: str | None = CURSOR_QUERY,
-    count: int | None = COUNT_QUERY,
-    include_raw: bool = RAW_QUERY,
-    wait: float | None = WAIT_QUERY,
-    proxy: str | None = PROXY_QUERY,
-    identity: str | None = IDENTITY_QUERY,
-    refresh: bool = REFRESH_QUERY,
-    explain: bool = EXPLAIN_QUERY,
-    principal: Principal = Depends(enforce_rate_limit),
-) -> Any:
-    """One page of a list the site itself curates. Bilibili only.
-
-    **Parameters**
-
-    - `platform` - `bilibili`. Douyin and TikTok answer `UNSUPPORTED_CONTENT`.
-    - `board` - which list:
-      - `hot` (the default): what is popular now, paged by number.
-      - `weekly`: the weekly selection, 50 videos an issue, newest issue
-        first. The cursor is the next older issue's number; pass an issue
-        number to start there.
-      - `precious`: the editors' all-time selection, one page.
-      - `rank`: the site-wide top 100, one page.
-    - `cursor` - the cursor returned by the previous page. Omit it for the
-      first page; a response with no cursor is the last page.
-    - `count` - items per page, for `hot` only; the others are the size the
-      site makes them.
-    - `include_raw`, `wait`, `proxy`, `identity`, `refresh`, `explain` - as on
-      the other list endpoints. The lists are the same for everyone, so a
-      repeat inside `cache.list_ttl` (5 minutes by default) is free.
-
-    **Returns**
-
-    A page of posts in the same shape as `/user/posts`, plus the cursor for
-    the next page.
-    """
-    authorize(principal, platform)
-    endpoint = supported(platform, _BOARDS[board])
-    params: dict[str, Any] = {
-        "cursor": cursor,
-        "count": resolve_count(count, maximum=max_page_size(platform)),
-        "include_raw": include_raw,
-    }
-    return await operations.submit_and_wait(
-        request,
-        principal,
-        endpoint=endpoint,
-        params=params,
-        wait=resolve_wait(request, wait),
-        proxy=await resolve_request_proxy(request, proxy),
-        refresh=refresh,
-        explain=await resolve_explain(request, principal, explain),
-        identity=await resolve_request_identity(request, principal, identity, platform=platform),
-    )
-
-
-@router.get(
     "/{platform}/user",
     summary="Author profile",
     openapi_extra={I18N_KEY: "author_profile", **ASYNC_RESPONSES},
@@ -827,7 +658,7 @@ async def user(
 
     **Parameters**
 
-    - `platform` - `douyin`, `tiktok` or `bilibili`. Must match the link you pass.
+    - `platform` - `douyin` or `tiktok`. Must match the link you pass.
     - `url` - a link to the author's profile page.
     - `sec_user_id` - the author's stable id, if you already have it. On
       TikTok this is `secUid`.
@@ -889,7 +720,7 @@ async def user_posts(
 
     **Parameters**
 
-    - `platform` - `douyin`, `tiktok` or `bilibili`. Must match the link you pass.
+    - `platform` - `douyin` or `tiktok`. Must match the link you pass.
     - `url` - a link to the author's profile page.
     - `sec_user_id` - the author's stable id, if you already have it. On
       TikTok this is `secUid`.
@@ -1120,19 +951,17 @@ async def user_collections(
       imported identity - required, since an unpinned answer would be some
       account's private folders - and passing `url` or `sec_user_id` is an
       error rather than being quietly ignored.
-    - **Bilibili** takes an author, by `mid` or space link, and answers with
-      every public folder at once: there is one page.
 
     Either way each folder says whether it is public, and to read what is
     inside one, pass its id to `/collection/posts`.
 
     **Parameters**
 
-    - `platform` - `douyin`, `tiktok` or `bilibili`.
-    - `url` - a link to the author's profile page. **TikTok and Bilibili**;
-      Douyin rejects it, because its endpoint cannot be pointed at anyone.
-    - `sec_user_id` - the author's stable id, if you already have it - a
-      Bilibili `mid`. **TikTok and Bilibili**, for the same reason.
+    - `platform` - `douyin` or `tiktok`.
+    - `url` - a link to the author's profile page. **TikTok only**; Douyin
+      rejects it, because its endpoint cannot be pointed at anyone.
+    - `sec_user_id` - the author's stable id, if you already have it. **TikTok
+      only**, for the same reason.
     - `cursor` - the cursor returned by the previous page. Omit it for the
       first page; a response with no cursor is the last page.
     - `count` - folders per page.
@@ -1358,7 +1187,7 @@ async def collection_posts(
 
     **Parameters**
 
-    - `platform` - `douyin`, `tiktok` or `bilibili`.
+    - `platform` - `douyin` or `tiktok`.
     - `collection_id` - the folder to read, as returned by `/user/collections`.
     - `cursor` - the cursor returned by the previous page. Omit it for the
       first page; a response with no cursor is the last page.
@@ -1420,16 +1249,15 @@ async def mix_posts(
 ) -> Any:
     """One page of the posts collected in a mix.
 
-    A mix is Douyin's series, TikTok's playlist and Bilibili's season - an
-    ordered set an author groups their own posts into. `/user/mixes` lists an
+    A mix is Douyin's series and TikTok's playlist - an ordered set an author
+    groups their own posts into. `/user/mixes` lists an
     author's, and any post that belongs to one carries its id: Douyin returns
     it as `mix_info`, TikTok as `playlistId`.
 
     **Parameters**
 
-    - `platform` - `douyin`, `tiktok` or `bilibili`. A Bilibili season comes
-      back whole, in one page, whatever `cursor` and `count` say.
-    - `mix_id` - the mix, playlist or season to read.
+    - `platform` - `douyin` or `tiktok`.
+    - `mix_id` - the mix or playlist to read.
     - `cursor` - the cursor returned by the previous page. Omit it for the
       first page; a response with no cursor is the last page.
     - `count` - posts per page.

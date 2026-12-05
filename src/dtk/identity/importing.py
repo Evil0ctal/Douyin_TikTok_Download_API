@@ -40,15 +40,12 @@ class CookieFormat(StrEnum):
 REQUIRED: dict[Platform, tuple[str, ...]] = {
     Platform.DOUYIN: ("ttwid",),
     Platform.TIKTOK: ("ttwid",),
-    # The visitor id every Bilibili browser carries; without it the signed
-    # endpoints treat the request as coming from no browser at all.
-    Platform.BILIBILI: ("buvid3",),
 }
 
 #: Presence of any of these means the cookie set carries a logged-in session,
 #: which is far more valuable and far more damaging to leak.
 SESSION_MARKERS: frozenset[str] = frozenset(
-    {"sessionid", "sessionid_ss", "sid_tt", "sid_guard", "uid_tt", "sid_ucp_v1", "SESSDATA"}
+    {"sessionid", "sessionid_ss", "sid_tt", "sid_guard", "uid_tt", "sid_ucp_v1"}
 )
 
 #: Cookies that materially improve a guest identity but are not required.
@@ -60,19 +57,12 @@ USEFUL: frozenset[str] = frozenset(
         "passport_csrf_token",
         "tt_csrf_token",
         "__ac_nonce",
-        # Bilibili's: the second visitor id, the first-visit stamp and the
-        # browser fingerprint id the site's own page sets.
-        "buvid4",
-        "b_nut",
-        "buvid_fp",
-        "_uuid",
     }
 )
 
 #: Cookie names only one platform sets, which is how a paste says where it came
 #: from. The console's import dialog opened on Douyin whatever was pasted, so a
-#: Bilibili jar was judged against Douyin's required cookies and refused for
-#: lacking a `ttwid` it was never going to have.
+#: jar from the other platform was judged against Douyin's cookies.
 #:
 #: Distinct names only. Douyin and TikTok are both ByteDance and share most of
 #: their jar - `ttwid`, `odin_tt`, `sessionid`, `sid_guard`, and `msToken` on
@@ -81,9 +71,6 @@ USEFUL: frozenset[str] = frozenset(
 #: looks for, and `s_v_web_id`, which is its `verifyFp`.
 PLATFORM_MARKERS: Mapping[Platform, frozenset[str]] = MappingProxyType(
     {
-        Platform.BILIBILI: frozenset(
-            {"SESSDATA", "bili_jct", "buvid3", "buvid4", "b_nut", "buvid_fp", "DedeUserID"}
-        ),
         Platform.TIKTOK: frozenset(
             {
                 "store-idc",
@@ -111,9 +98,8 @@ PLATFORM_MARKERS: Mapping[Platform, frozenset[str]] = MappingProxyType(
 )
 
 #: Names a ByteDance jar carries on either platform. With no distinct marker
-#: beside them they still say "not Bilibili", and of the two ByteDance sites a
-#: jar with nothing TikTok-specific in it is a Douyin one in practice: a TikTok
-#: page sets its datacentre cookies on the first visit.
+#: beside them, a jar with nothing TikTok-specific in it is a Douyin one in
+#: practice: a TikTok page sets its datacentre cookies on the first visit.
 BYTEDANCE_SHARED: frozenset[str] = frozenset({"ttwid", "odin_tt", "msToken"})
 
 #: Catalogue namespace the warning codes below render through.
@@ -307,12 +293,6 @@ def infer_browser(user_agent: str | None) -> tuple[BrowserFamily | None, int | N
 #: "<sessionid>|<issued_unix>|<max_age_seconds>|<http_date>", URL-encoded.
 _SID_GUARD_RE = re.compile(r"^([^|]+)\|(\d+)\|(\d+)\|(.*)$")
 
-#: Bilibili's SESSDATA carries its own expiry: URL-decoded it is
-#: "<token>,<expiry_unix>,<suffix>", the suffix itself holding a `*`. Read
-#: from the value rather than from the cookie's Expires attribute, because
-#: every paste format but cookies.txt drops the attribute and keeps the value.
-_SESSDATA_RE = re.compile(r"^([^,]+),(\d+),(.*)$")
-
 
 def session_expiry(cookies: Mapping[str, str]) -> datetime | None:
     """Best-effort expiry for a logged-in cookie set.
@@ -320,33 +300,12 @@ def session_expiry(cookies: Mapping[str, str]) -> datetime | None:
     Knowing this up front turns a silent mass failure - every request from that
     identity starting to fail at once - into a warning days ahead of time.
 
-    Douyin and TikTok say it in ``sid_guard``, Bilibili in ``SESSDATA``. Until
-    the second was read here, every Bilibili login showed no expiry at all, and
-    the warning this exists for never fired for one.
+    Douyin and TikTok both say it in ``sid_guard``.
     """
     guard = cookies.get("sid_guard")
     if guard:
         return _sid_guard_expiry(guard)
-    sessdata = cookies.get("SESSDATA")
-    if sessdata:
-        return _sessdata_expiry(sessdata)
     return None
-
-
-def _sessdata_expiry(value: str) -> datetime | None:
-    m = _SESSDATA_RE.match(unquote(value))
-    if not m:
-        return None
-    try:
-        expires = int(m.group(2))
-    except ValueError:
-        return None
-    if expires <= 0:
-        return None
-    try:
-        return datetime.fromtimestamp(expires, tz=UTC)
-    except (OverflowError, OSError, ValueError):
-        return None
 
 
 def _sid_guard_expiry(guard: str) -> datetime | None:

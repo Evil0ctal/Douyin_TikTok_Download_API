@@ -64,7 +64,7 @@ function oneOf<T extends string>(value: string | null, allowed: readonly T[], fa
 /**
  * The page's filters, kept in the address.
  *
- * `/identities?platform=bilibili&login=yes&id=<uuid>` is contract C3: the
+ * `/identities?platform=tiktok&login=yes&id=<uuid>` is contract C3: the
  * Overview and the request log link here with it, and a link that landed on an
  * unfiltered table with no drawer open told the reader nothing. In the address
  * rather than in state for the same reason a link can be shared at all, and so

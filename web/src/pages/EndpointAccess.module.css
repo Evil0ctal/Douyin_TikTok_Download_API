@@ -149,7 +149,8 @@
 /*
  * Which platforms an open route answers for. Spelled out beside the path
  * because "{platform}" is a placeholder a reader skims past, and it is the
- * part that grew a platform under an endpoint opened before Bilibili existed.
+ * part that grows a platform under an endpoint opened before that platform
+ * existed.
  */
 .platforms {
   font-size: var(--text-xs);

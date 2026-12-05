@@ -5,13 +5,10 @@ import { Button, ErrorState, Input, Modal, Select, useToast } from '@/components
 import { useApiMutation, useApiQuery } from '@/hooks'
 import { apiPost, isApiError, waitForTask } from '@/lib/api'
 import { paths } from '@/lib/endpoints'
-import { PLATFORMS, type Platform } from '@/lib/types'
+import type { Platform } from '@/lib/types'
 
 import { usePlatformInSentence, usePlatformName } from './shared'
 import { POOL_KEY, type PoolLevel, type ProxyOption } from './types'
-
-/** The platforms minted without a browser; see NATIVE_MINT_PLATFORMS. */
-const NATIVE: ReadonlySet<Platform> = new Set<Platform>(['bilibili'])
 
 const MAX_COUNT = 10
 
@@ -28,7 +25,7 @@ interface MintDialogProps {
  * Offers only what this instance can mint. It offered every platform, so an
  * install with no browser container - a supported way to run this, and the
  * documented default - answered "Mint Douyin" with a task that failed. The
- * pool already says which platforms can be minted; the refill card and the
+ * pool already says whether anything can be minted; the refill card and the
  * setup wizard read it, and now this does too.
  *
  * One task per identity, waited out here, and one toast for the lot: asking
@@ -45,12 +42,8 @@ export function MintDialog({ open, proxies, onClose, onDone }: MintDialogProps) 
   const pool = useApiQuery<PoolLevel>({ key: POOL_KEY, path: paths.identities.pool })
   const mintable = useMemo<Platform[]>(() => {
     const level = pool.data
-    if (!level) return []
-    return level.platforms
-      .filter((row) => row.can_mint ?? level.can_mint)
-      .map((row) => row.platform)
+    return level?.can_mint ? level.platforms.map((row) => row.platform) : []
   }, [pool.data])
-  const browserOnly = PLATFORMS.filter((value) => !mintable.includes(value))
 
   const [chosen, setChosen] = useState<Platform | null>(null)
   const platform = chosen !== null && mintable.includes(chosen) ? chosen : (mintable[0] ?? null)
@@ -127,7 +120,6 @@ export function MintDialog({ open, proxies, onClose, onDone }: MintDialogProps) 
   }
 
   const busy = mint.isPending || progress !== null
-  const native = platform !== null && NATIVE.has(platform)
 
   return (
     <Modal
@@ -137,9 +129,7 @@ export function MintDialog({ open, proxies, onClose, onDone }: MintDialogProps) 
       description={
         platform === null
           ? t('console:identity.mint.description')
-          : native
-            ? t('console:identity.mint.descriptionNative', { platform: platformPhrase(platform) })
-            : t('console:identity.mint.descriptionBrowser', { platform: platformPhrase(platform) })
+          : t('console:identity.mint.descriptionBrowser', { platform: platformPhrase(platform) })
       }
       closeOnBackdrop={!busy}
       footer={
@@ -212,13 +202,6 @@ export function MintDialog({ open, proxies, onClose, onDone }: MintDialogProps) 
             />
           </>
         )}
-        {browserOnly.length > 0 && pool.isSuccess ? (
-          <p className="u-xs u-muted" style={{ margin: 0 }}>
-            {t('console:identity.mint.browserOnly', {
-              platforms: platformPhrase(browserOnly),
-            })}
-          </p>
-        ) : null}
         {progress ? (
           <p className="u-xs u-muted" role="status" style={{ margin: 0 }}>
             {t('console:identity.mint.progress', progress)}

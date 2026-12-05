@@ -12,44 +12,13 @@ from enum import StrEnum
 class Platform(StrEnum):
     DOUYIN = "douyin"
     TIKTOK = "tiktok"
-    #: Back in v5.1.6. v4 had it; the rewrite left it out because it shares
-    #: neither the signing nor the identity machinery with the other two.
-    BILIBILI = "bilibili"
-
-
-class CommentSort(StrEnum):
-    """The order a post's top-level comments come back in.
-
-    Only Bilibili lets a caller choose. Douyin and TikTok rank comments their
-    own way, by engagement, which is what HOT asks for - so HOT is accepted
-    everywhere and NEW is refused where it cannot be honoured, rather than
-    answered with the hottest comments under a request for the newest.
-    """
-
-    HOT = "hot"
-    NEW = "new"
-
-
-class PopularBoard(StrEnum):
-    """Which site-curated list ``/{platform}/popular`` reads.
-
-    Bilibili's four, named for what they are rather than for its paths: what
-    is popular now, the weekly selection, the editors' all-time selection, and
-    the site-wide top 100.
-    """
-
-    HOT = "hot"
-    WEEKLY = "weekly"
-    PRECIOUS = "precious"
-    RANK = "rank"
 
 
 class TrendingBoard(StrEnum):
     """Which board ``/{platform}/trending`` reads.
 
     Douyin's four hot lists - the main one, entertainment, society and the
-    challenge board - named for what they hold. Bilibili has the one, its hot
-    search, and answers ``hot`` only.
+    challenge board - named for what they hold.
     """
 
     HOT = "hot"
@@ -224,7 +193,6 @@ class Scope(StrEnum):
 
     DOUYIN_READ = "douyin:read"
     TIKTOK_READ = "tiktok:read"
-    BILIBILI_READ = "bilibili:read"
     IDENTITY_MANAGE = "identity:manage"
     #: Read what this instance has already stored. Separate from the platform
     #: read scopes on purpose: an operator may open a platform endpoint to
@@ -248,7 +216,7 @@ class Scope(StrEnum):
 
 #: One read scope per platform, derived so a platform added to the enum cannot
 #: be left out of "may read any platform" - which is what happened in nine
-#: places when this was a literal pair and Bilibili arrived.
+#: places when this was a literal pair and a third platform arrived.
 PLATFORM_READ_SCOPES: tuple[Scope, ...] = tuple(Scope(f"{p.value}:read") for p in Platform)
 
 

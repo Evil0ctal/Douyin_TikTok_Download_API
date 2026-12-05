@@ -1036,8 +1036,8 @@ async def test_the_maintenance_job_never_retires_below_the_usable_mark(
     still counted usable is not retired from under the level the filler holds."""
     cipher = Cipher(SECRET)
     pool = IdentityPool(cipher)
-    healthy = await _identity_with_streak(pool, Platform.BILIBILI, 0)
-    counted = await _identity_with_streak(pool, Platform.BILIBILI, 2)
+    healthy = await _identity_with_streak(pool, Platform.DOUYIN, 0)
+    counted = await _identity_with_streak(pool, Platform.DOUYIN, 2)
     cleanup_identities.extend([healthy, counted])
 
     maintenance = Maintenance(

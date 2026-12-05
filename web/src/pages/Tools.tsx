@@ -310,7 +310,6 @@ const DECODE_PARAMETERS = [
   'msToken',
   'x-secsdk-web-signature',
   'verifyFp',
-  'w_rid',
 ] as const
 
 /**
@@ -325,8 +324,7 @@ const DECODE_PARAMETERS = [
  * The User-Agent field is not decoration and is worth filling in even when the
  * answer seems obvious. Douyin and TikTok hash the UA into the signature, and
  * "the UA I am sending is not the UA I signed with" is the single most common
- * way a hand-built request fails while looking perfectly correct. Bilibili's
- * WBI signs the query alone, so there it changes nothing.
+ * way a hand-built request fails while looking perfectly correct.
  */
 function DecodeForm({ seed }: { seed: DecodeSeed | null }) {
   const { t } = useTranslation('console')
@@ -453,7 +451,7 @@ function parseTargets(result: ParseResult): {
     return { post: { platform, contentId: result.resource_id }, author: null }
   }
   // A TikTok profile link yields its @handle, which is not the key the archive
-  // files an author under; Douyin's sec_user_id and Bilibili's mid are.
+  // files an author under; Douyin's sec_user_id is.
   if (result.resource === 'user' && !result.handle) {
     return { post: null, author: { platform, uid: result.resource_id } }
   }
@@ -531,7 +529,6 @@ interface BatchItem {
    * When the id was issued. Douyin and TikTok mint post ids whose high 32 bits
    * are a Unix second, so this comes out of the id itself rather than out of a
    * request. It is at or a little before the publication time, never after.
-   * A Bilibili BV id carries no time, so its rows have none.
    */
   minted_at: string | null
 }
@@ -709,12 +706,6 @@ interface IdentityResult {
   exit_ip: string | null
 }
 
-/**
- * Minted over plain HTTP by the server, not in the browser. Only the hints
- * below depend on it; whether minting works at all is the server's answer.
- */
-const BROWSERLESS_MINT: readonly Platform[] = ['bilibili']
-
 function IdentityForm() {
   const { t } = useTranslation('console')
   const toast = useToast()
@@ -755,24 +746,13 @@ function IdentityForm() {
           <Button variant="primary" loading={mint.isPending} onClick={() => mint.mutate()}>
             {t('tools.identity.action')}
           </Button>
-          <p className="u-xs u-muted">
-            {BROWSERLESS_MINT.includes(platform)
-              ? t('tools.identity.plainHttp')
-              : t('tools.identity.slow')}
-          </p>
+          <p className="u-xs u-muted">{t('tools.identity.slow')}</p>
         </div>
       </Card>
 
       {mint.data && (
         <>
-          <Card
-            title={t('tools.identity.cookies')}
-            description={
-              mint.data.platform === 'bilibili'
-                ? t('tools.identity.cookiesHintBilibili')
-                : t('tools.identity.cookiesHint')
-            }
-          >
+          <Card title={t('tools.identity.cookies')} description={t('tools.identity.cookiesHint')}>
             <CodeBlock json={mint.data.cookies} />
           </Card>
           <Card

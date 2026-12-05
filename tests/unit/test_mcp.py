@@ -375,48 +375,21 @@ class TestArgumentValidation:
             await tools.list_comments("douyin", "7100000000000000000", None, count)
         assert str(routing.MAX_COUNT) in str(caught.value)
 
-    @pytest.mark.parametrize(("platform", "ceiling"), [("tiktok", 35), ("bilibili", 20)])
-    async def test_page_size_stops_at_the_platform_s_own_ceiling(self, platform, ceiling):
-        """Above it TikTok answers as if the author had nothing, and Bilibili refuses.
+    async def test_page_size_stops_at_the_platform_s_own_ceiling(self):
+        """Above it TikTok answers as if the author had nothing.
 
         MCP checked only its own bound of 50 while REST checked the platform's,
         so the same count was a 400 over REST and a misleading page over MCP.
         """
         tasks = FakeTasks()
         tools = ToolSet(make_context(tasks))
-        content_id = "BV1xx411c7mD" if platform == "bilibili" else "7100000000000000000"
         with pytest.raises(ToolError) as caught:
-            await tools.list_comments(platform, content_id, None, ceiling + 1)
-        assert str(ceiling) in str(caught.value)
+            await tools.list_comments("tiktok", "7100000000000000000", None, 36)
+        assert "35" in str(caught.value)
         assert tasks.submitted == []
 
-        await tools.list_comments(platform, content_id, None, ceiling)
+        await tools.list_comments("tiktok", "7100000000000000000", None, 35)
         assert len(tasks.submitted) == 1
-
-    async def test_a_bilibili_comment_order_is_sent_with_the_task(self):
-        tasks = FakeTasks()
-        tools = ToolSet(make_context(tasks))
-        await tools.list_comments("bilibili", "BV1xx411c7mD", None, None, "new")
-        assert tasks.submitted[0][1]["sort"] == "new"
-
-    async def test_newest_first_is_refused_where_the_platform_cannot_serve_it(self):
-        """The rule REST applies, from the same function: an agent asking
-        Douyin for the newest comments must not be handed the hottest."""
-        tasks = FakeTasks()
-        tools = ToolSet(make_context(tasks))
-        with pytest.raises(ToolError) as caught:
-            await tools.list_comments("douyin", "7100000000000000000", None, None, "new")
-        assert "bilibili" in str(caught.value)
-        assert tasks.submitted == []
-
-        await tools.list_comments("douyin", "7100000000000000000", None, None, "hot")
-        assert "sort" not in tasks.submitted[0][1]
-
-    async def test_an_unknown_comment_order_names_the_choices(self):
-        tools = ToolSet(make_context())
-        with pytest.raises(ToolError) as caught:
-            await tools.list_comments("bilibili", "BV1xx411c7mD", None, None, "oldest")
-        assert "hot, new" in str(caught.value)
 
     async def test_tiktok_post_listing_rejects_a_handle_with_a_next_step(self):
         """The one identifier an agent cannot guess, so the error says what to do."""
@@ -571,7 +544,6 @@ class TestParseUrl:
             "https://webcast.amemv.com/douyin/webcast/reflow/7700000000000000101",
             "https://www.douyin.com/music/7661456186985761599",
             "https://www.tiktok.com/tag/hibachi",
-            "https://live.bilibili.com/173551",
         ],
     )
     async def test_a_sound_a_hashtag_and_a_live_room_go_to_parse(self, link):
@@ -1169,22 +1141,18 @@ class TestErrorProse:
         assert answer["guest_fallback"] is True
         assert "newest posts" in answer["note"]
 
-    async def test_a_guest_s_bilibili_comments_are_warned_about_as_comments(self):
-        """The note names what a guest misses on the endpoint that answered.
-
-        It used to be one sentence about Douyin's author feed, attached to
-        Bilibili's comments too once they became the second endpoint to prefer
-        a signed-in identity.
-        """
+    async def test_a_guest_answer_elsewhere_is_not_warned_about_douyin_s_feed(self):
+        """The note names what a guest misses on the endpoint that answered,
+        so Douyin's author-feed sentence stays on Douyin's author feed."""
         done = TaskOutcome(
             TASK_ID,
             TaskState.DONE,
             {"data": {"items": []}, "meta": {"cached": False, "guest_fallback": True}},
         )
         tools = ToolSet(make_context(FakeTasks(wait=done)))
-        answer = await tools.list_comments("bilibili", "BV1xx411c7mD", None, None)
+        answer = await tools.list_comments("tiktok", "7100000000000000000", None, None)
         assert answer["guest_fallback"] is True
-        assert "three hottest comments" in answer["note"]
+        assert "less than a signed-in identity" in answer["note"]
         assert "Douyin" not in answer["note"]
 
     async def test_an_ordinary_answer_carries_no_warning(self):

@@ -548,7 +548,7 @@ async def test_a_new_key_is_shown_once_and_then_never_again(client: Any, api_app
 
 
 async def test_an_edited_key_keeps_working_with_its_new_scopes(client: Any, api_app: Any) -> None:
-    """The 5.1.6 notes tell operators to edit a key to add `bilibili:read`.
+    """Release notes that add a scope tell operators to edit a key to add it.
 
     There was no edit: the only way to widen a key was to mint another and hand
     it to every script that held the first. The key itself must not change, or
@@ -616,7 +616,7 @@ async def test_a_revoked_key_cannot_be_edited(client: Any) -> None:
     assert (await client.delete(f"/api/v1/admin/api-keys/{key_id}")).status_code == 200
 
     response = await client.patch(
-        f"/api/v1/admin/api-keys/{key_id}", json={"scopes": [Scope.BILIBILI_READ.value]}
+        f"/api/v1/admin/api-keys/{key_id}", json={"scopes": [Scope.TIKTOK_READ.value]}
     )
     assert error_code(response) == "INVALID_PARAM"
     assert envelope(response)["error"]["details"]["status"] == "revoked"
@@ -1206,13 +1206,13 @@ async def test_the_self_check_carries_the_platform_it_was_asked_for(client: Any)
     await signed_in(client)
 
     chosen = await client.post(
-        "/api/v1/admin/diagnose", json={"include_smoke_test": True, "platform": "bilibili"}
+        "/api/v1/admin/diagnose", json={"include_smoke_test": True, "platform": "tiktok"}
     )
     unchosen = await client.post("/api/v1/admin/diagnose", json={"include_smoke_test": True})
 
     async with session_scope() as session:
         params = {str(row.id): row.params for row in (await session.scalars(select(Task))).all()}
-    assert params[envelope(chosen)["data"]["task_id"]]["platform"] == "bilibili"
+    assert params[envelope(chosen)["data"]["task_id"]]["platform"] == "tiktok"
     assert "platform" not in params[envelope(unchosen)["data"]["task_id"]]
 
 

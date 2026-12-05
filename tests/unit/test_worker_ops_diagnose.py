@@ -235,30 +235,10 @@ async def test_the_platform_the_caller_chose_is_the_one_fetched(
 ) -> None:
     seen = capture_context(monkeypatch)
 
-    await run_job(include_smoke_test=True, platform=Platform.BILIBILI.value)
+    await run_job(include_smoke_test=True, platform=Platform.TIKTOK.value)
 
-    assert seen[0].smoke_platform is Platform.BILIBILI
-    assert seen[0].smoke_url == SMOKE_URLS[Platform.BILIBILI]
-
-
-async def test_an_instance_without_a_browser_smoke_tests_what_it_can_mint(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The regression: a Bilibili-only box failed step 6 on a Douyin link.
-
-    Nothing here says which identities exist - the placeholder session cannot
-    answer - so the choice falls to what the instance could mint. Without a
-    browser that is Bilibili, the one platform minted over plain HTTP; with
-    one it stays Douyin, as before.
-    """
-    seen = capture_context(monkeypatch)
-
-    await run_job(fake_deps(rpc=FakeRpc(configured=False)), include_smoke_test=True)
-    await run_job(fake_deps(rpc=FakeRpc(configured=True)), include_smoke_test=True)
-
-    assert seen[0].smoke_platform is Platform.BILIBILI
-    assert seen[0].smoke_url == SMOKE_URLS[Platform.BILIBILI]
-    assert seen[1].smoke_platform is Platform.DOUYIN
+    assert seen[0].smoke_platform is Platform.TIKTOK
+    assert seen[0].smoke_url == SMOKE_URLS[Platform.TIKTOK]
 
 
 async def test_a_platform_this_build_does_not_know_is_chosen_for(

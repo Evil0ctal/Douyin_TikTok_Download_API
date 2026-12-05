@@ -97,15 +97,6 @@ _ENDPOINT_BY_RESOURCE: dict[ResourceKind, str] = {
 #: two entry points refuse the same links rather than each keeping a list.
 LINKED_RESOURCES: Final[frozenset[ResourceKind]] = frozenset(_ENDPOINT_BY_RESOURCE)
 
-#: Where a platform answers a kind of link with a different call. Bilibili has
-#: no folder detail - its folder list already carries the name, cover and size -
-#: so a folder link is answered with the folder's first page of videos. It used
-#: to map onto bilibili.collection_detail, which does not exist, and /parse
-#: refused every Bilibili folder link with INVALID_PARAM.
-_ENDPOINT_OVERRIDES: Final[Mapping[tuple[Platform, ResourceKind], str]] = {
-    (Platform.BILIBILI, ResourceKind.COLLECTION): "collection_posts",
-}
-
 #: Links whose "id" is a name, and the parameter that takes the name.
 #:
 #: A TikTok tag link is ``/tag/<name>``. Handing that name over as the hashtag
@@ -301,7 +292,7 @@ async def resolve_link(
     identified = await resolve(url, fetcher, max_hops=MAX_REDIRECTS, extra_hosts=extra_hosts)
     if identified.platform is None:
         raise InvalidUrl(
-            "the URL was not recognized as a supported Douyin, TikTok or Bilibili link",
+            "the URL was not recognized as a supported Douyin or TikTok link",
             details={"url": url},
         )
     if identified.resource not in _ENDPOINT_BY_RESOURCE:
@@ -322,9 +313,7 @@ def to_call(identified: UrlKind) -> tuple[str, dict[str, Any]]:
     platform = identified.platform
     if platform is None:  # pragma: no cover - resolve_link already refused this
         raise InvalidUrl("the link carries no platform", details={"url": identified.original})
-    capability = _ENDPOINT_OVERRIDES.get(
-        (platform, identified.resource), _ENDPOINT_BY_RESOURCE[identified.resource]
-    )
+    capability = _ENDPOINT_BY_RESOURCE[identified.resource]
     param = NAMED_BY_LINK.get(
         (platform, identified.resource), _PARAM_BY_RESOURCE[identified.resource]
     )

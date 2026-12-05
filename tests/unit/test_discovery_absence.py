@@ -95,10 +95,6 @@ class TestLiveRooms:
         """114 bytes, `statusCode: 19881007`, `message: user_not_found`."""
         assert verdict(load("tiktok", "live_room_missing")) is Outcome.BUSINESS_ERROR
 
-    def test_a_bilibili_room_nobody_has_is_a_business_error(self) -> None:
-        """77 bytes, `code: 19002000` - when signed. Unsigned it is -352."""
-        assert verdict(load("bilibili", "live_room_missing")) is Outcome.BUSINESS_ERROR
-
     def test_a_broadcast_nobody_has_is_a_business_error(self) -> None:
         """128 bytes on Douyin's reflow page and 126 on TikTok's webcast host,
         both `status_code: 10011`, "Request params error" (2026-10-26)."""
@@ -119,5 +115,5 @@ class TestLiveRooms:
             assert verdict(load(platform, "live_room_by_id_on")) is Outcome.OK, platform
 
     def test_an_ended_broadcast_is_an_answer(self) -> None:
-        for platform in ("douyin", "tiktok", "bilibili"):
+        for platform in ("douyin", "tiktok"):
             assert verdict(load(platform, "live_room_off")) is Outcome.OK, platform

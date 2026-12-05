@@ -1254,7 +1254,6 @@ def test_native_signers_covers_every_platform() -> None:
     assert set(signers) == set(Platform)
     assert signers[Platform.DOUYIN].algorithm is SignatureAlgorithm.A_BOGUS
     assert signers[Platform.TIKTOK].algorithm is SignatureAlgorithm.X_BOGUS
-    assert signers[Platform.BILIBILI].algorithm is SignatureAlgorithm.WBI
 
 
 # --------------------------------------------------------------------------

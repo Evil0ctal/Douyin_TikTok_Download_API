@@ -346,25 +346,9 @@ async def test_egress_step_passes_when_everything_answers() -> None:
 
 
 async def test_egress_covers_every_platform_this_build_serves() -> None:
-    """Bilibili was served for a release before this step looked at it."""
     hosts = {httpx.URL(target).host for target in diagnose.DEFAULT_EGRESS_TARGETS}
 
-    assert {"www.douyin.com", "www.tiktok.com", "www.bilibili.com"} <= hosts
-
-
-async def test_an_unreachable_bilibili_is_graded_like_any_other_platform() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.host == "www.bilibili.com":
-            raise httpx.ConnectError("no route to host")
-        return httpx.Response(200)
-
-    async with mock_client(handler) as client:
-        result = await diagnose.check_egress(DiagnoseContext(http=client))
-
-    assert result.status is StepStatus.WARN
-    assert result.code is StepCode.EGRESS_PARTIAL
-    assert result.args == {"reachable": 2, "total": 3}
-    assert "error" in str(result.details["https://www.bilibili.com/"])
+    assert {"www.douyin.com", "www.tiktok.com"} <= hosts
 
 
 async def test_proxy_step_is_skipped_without_a_cipher() -> None:
@@ -1019,32 +1003,27 @@ def census(rows: list[tuple[str, int]]) -> Any:
 
 
 async def test_the_platform_with_the_most_identities_in_rotation_is_smoke_tested() -> None:
-    chosen = await diagnose.choose_smoke_platform(
-        census([("douyin", 1), ("bilibili", 4)]), browser=True
-    )
-
-    assert chosen is Platform.BILIBILI
-
-
-async def test_a_tie_goes_to_the_platform_listed_first() -> None:
-    chosen = await diagnose.choose_smoke_platform(
-        census([("bilibili", 2), ("tiktok", 2)]), browser=True
-    )
+    chosen = await diagnose.choose_smoke_platform(census([("douyin", 1), ("tiktok", 4)]))
 
     assert chosen is Platform.TIKTOK
 
 
-async def test_an_empty_pool_smoke_tests_what_the_instance_can_mint() -> None:
-    assert await diagnose.choose_smoke_platform(census([]), browser=True) is Platform.DOUYIN
-    assert await diagnose.choose_smoke_platform(census([]), browser=False) is Platform.BILIBILI
+async def test_a_tie_goes_to_the_platform_listed_first() -> None:
+    chosen = await diagnose.choose_smoke_platform(census([("tiktok", 2), ("douyin", 2)]))
+
+    assert chosen is Platform.DOUYIN
+
+
+async def test_an_empty_pool_smoke_tests_douyin() -> None:
+    assert await diagnose.choose_smoke_platform(census([])) is Platform.DOUYIN
 
 
 async def test_an_unreadable_census_still_chooses() -> None:
     """The step that reports a broken database must not be the one to crash on it."""
     unreadable: Any = FakeSession({})
 
-    assert await diagnose.choose_smoke_platform(unreadable, browser=False) is Platform.BILIBILI
-    assert await diagnose.choose_smoke_platform(None, browser=True) is Platform.DOUYIN
+    assert await diagnose.choose_smoke_platform(unreadable) is Platform.DOUYIN
+    assert await diagnose.choose_smoke_platform(None) is Platform.DOUYIN
 
 
 async def test_a_reserved_identity_does_not_count_as_capacity() -> None:
@@ -1057,7 +1036,7 @@ async def test_a_reserved_identity_does_not_count_as_capacity() -> None:
             return FakeResult([])
 
     session: Any = Recording({})
-    await diagnose.choose_smoke_platform(session, browser=True)
+    await diagnose.choose_smoke_platform(session)
 
     assert "rotation_endpoints IS NULL" in seen[0]
     assert "state = 'active'" in seen[0]
@@ -1070,9 +1049,9 @@ async def test_the_smoke_step_names_its_platform() -> None:
     result = await diagnose.check_smoke(
         DiagnoseContext(
             smoke=ok,
-            smoke_url="https://www.bilibili.com/video/BV1xx411c7mD",
-            smoke_platform=Platform.BILIBILI,
+            smoke_url="https://www.tiktok.com/@owlcitymusic/video/7218694761253735723",
+            smoke_platform=Platform.TIKTOK,
         )
     )
 
-    assert result.details["platform"] == "bilibili"
+    assert result.details["platform"] == "tiktok"

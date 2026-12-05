@@ -341,7 +341,7 @@ async def test_coverage_reports_a_platform_with_guests_first_off(client: Any) ->
     data = envelope(await client.get("/api/v1/admin/identities/coverage"))["data"]
 
     flags = {entry["platform"]: entry["guests_first"] for entry in data["platforms"]}
-    assert flags == {"douyin": True, "tiktok": False, "bilibili": True}
+    assert flags == {"douyin": True, "tiktok": False}
 
 
 async def test_capabilities_say_what_a_guest_loses_on_each_endpoint(client: Any) -> None:

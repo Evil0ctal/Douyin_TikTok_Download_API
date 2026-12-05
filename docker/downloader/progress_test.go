@@ -200,7 +200,7 @@ func TestARunningJobReportsItsBytes(t *testing.T) {
 	api, jobs := testServer(t, t.TempDir())
 	handler := api.routes()
 	recorder := post(t, handler, "/jobs", map[string]any{
-		"id": "live1", "platform": "bilibili", "author_uid": "1", "content_id": "BV1",
+		"id": "live1", "platform": "douyin", "author_uid": "1", "content_id": "7300000000000000001",
 		"domains": []string{hostOf(t, origin.URL)},
 		"items": []map[string]any{
 			{"name": "video.mp4", "kind": "video", "mirrors": []string{origin.URL},

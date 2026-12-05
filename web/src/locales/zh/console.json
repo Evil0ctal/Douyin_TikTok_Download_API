@@ -116,7 +116,6 @@
   },
   "platform": {
     "name": {
-      "bilibili": "B 站",
       "douyin": "抖音",
       "tiktok": "TikTok"
     }
@@ -314,10 +313,8 @@
       "anyProxy": "由调度器选择",
       "done": "已铸造 {count} 个身份",
       "failed": "铸造失败",
-      "browserOnly": "{platforms}只能在浏览器容器里铸造，而本实例没有运行它。请改为导入 Cookie。",
       "descriptionBrowser": "{platform}的游客身份通过代理在真实浏览器里铸造，每个需要几秒钟。",
-      "descriptionNative": "{platform}的游客身份通过代理用普通 HTTP 请求铸造，不需要浏览器，每个只要一两秒。",
-      "none": "本实例无法铸造任何平台的身份。请改为导入 Cookie。",
+      "none": "铸造需要浏览器容器，而本实例没有运行它。请改为导入 Cookie。",
       "partial": "已铸造 {done} 个，失败 {failed} 个",
       "progress": "已完成 {finished}/{total}…",
       "reasonTimes": "{reason}（×{count}）",
@@ -360,7 +357,6 @@
       },
       "detected": "这些 Cookie 看起来来自{platform}。",
       "needs": {
-        "bilibili": "buvid3 必填。SESSDATA 和 bili_jct 是登录态，SESSDATA 还带着过期时间。buvid4 和 b_nut 能让游客身份更像它来自的那个浏览器。",
         "douyin": "ttwid 必填。sessionid 和 sid_guard 是登录态，sid_guard 还带着过期时间。odin_tt、s_v_web_id、msToken 和 UIFID_TEMP 能让游客身份更少被拒。",
         "tiktok": "ttwid 必填，msToken 用于请求签名。sessionid 和 sid_guard 是登录态，sid_guard 还带着过期时间。"
       },
@@ -437,7 +433,6 @@
       "reset": "恢复默认",
       "resetHint": "去掉这个平台单独设置的数字，重新沿用调度页上的全局值",
       "resetDone": "已恢复为全局阈值",
-      "nativeOnly": "没有配置浏览器容器。B 站的游客身份通过普通 HTTP 铸造，会自动补齐；抖音和 TikTok 只能用手动导入的身份。",
       "loadFailed": "读取自动补充状态失败"
     },
     "mintLog": {
@@ -453,7 +448,6 @@
         "proxy_undecryptable": "选中代理的 URL 解密失败；改用直连铸造会把这个身份绑死在一个它永远不会再用的出口上",
         "rpc_unavailable": "浏览器容器没有响应",
         "unusable_fingerprint": "浏览器返回的指纹里没有可用的版本号，与其配一个猜出来的 TLS 档案，不如直接拒绝这个身份",
-        "mint_refused": "B 站这次没有发放游客会话",
         "busy": "另一次铸造正在进行，这次没等到轮次就放弃了",
         "locked": "另一个 worker 正在铸造，这次没等到轮次就放弃了",
         "browser_rpc_unconfigured": "本实例没有可用来铸造这个平台的浏览器容器",
@@ -597,15 +591,7 @@
       "UIFID_TEMP": "抖音铸造出来的访客 id，也是网页签名 SDK 用来签名的那个值。本程序会按六种拼写去找它，找不到任何一种就无法给抖音请求签名。",
       "uifid_temp": "抖音铸造出来的访客 id，网页签名 SDK 用它签名。",
       "UIFIDTEMP": "抖音铸造出来的访客 id，SDK 接受的另一种拼写。",
-      "uifidtemp": "抖音铸造出来的访客 id，SDK 接受的另一种拼写。",
-      "buvid3": "B 站的访客标识，浏览器第一次访问时下发。没有它，签名接口会把请求当成不是来自任何浏览器。",
-      "buvid4": "B 站的第二个访客标识，和 buvid3 一起下发。",
-      "b_nut": "这个访客第一次访问 B 站的时间，Unix 时间戳。",
-      "SESSDATA": "B 站的登录态。拿到它的人就是以那个账号的身份登录。",
-      "bili_jct": "B 站登录会话的 CSRF 令牌，只有写操作需要。",
-      "DedeUserID": "这个会话登录的 B 站账号 ID。",
-      "buvid_fp": "B 站页面计算并保存的浏览器指纹 ID。",
-      "_uuid": "B 站页面首次加载时设置的另一个访客标识。"
+      "uifidtemp": "抖音铸造出来的访客 id，SDK 接受的另一种拼写。"
     },
     "drawerTitle": "身份详情",
     "export": {
@@ -1161,7 +1147,7 @@
       "smokeHint": "第 6 步会用一条固定的公开链接走完整链路。关闭它可以让整个自检只在本地进行。",
       "platform": "端到端测试用的平台",
       "platformAuto": "自动",
-      "platformHint": "自动时选轮换中身份最多的平台；一个身份都没有时，配置了浏览器选抖音，否则选 B 站。"
+      "platformHint": "自动时选轮换中身份最多的平台；一个身份都没有时选抖音。"
     },
     "steps": {
       "title": "步骤",
@@ -1401,8 +1387,7 @@
       "mediaRead": "查看已保存的媒体",
       "mediaWrite": "保存与置顶媒体",
       "transcriptionRead": "读取转写结果",
-      "transcriptionWrite": "创建转写任务",
-      "bilibiliRead": "读取 B 站数据"
+      "transcriptionWrite": "创建转写任务"
     },
     "scopeHint": {
       "douyinRead": "抖音的作品、作者、评论与解析接口。",
@@ -1414,8 +1399,7 @@
       "mediaRead": "列出服务器磁盘上有什么、占用多少空间。文件本身永远不会通过 API 提供。",
       "mediaWrite": "发起下载、置顶保护、取消下载。它会消耗身份配额并占用磁盘，因此任何只读权限都不隐含它。",
       "transcriptionRead": "读取已完成的完整转写文本及来源元数据。",
-      "transcriptionWrite": "按需发起、刷新或取消视频转写。",
-      "bilibiliRead": "B 站的同类接口。"
+      "transcriptionWrite": "按需发起、刷新或取消视频转写。"
     },
     "rateLimitHint": "每分钟请求数。这是防滥用限额，不是计费额度：本项目没有套餐、用量计量或结算。它存在的唯一目的，是防止写错的脚本把整个身份池打穿。留空则沿用实例默认值。",
     "rateLimitInvalid": "请输入 {min} 到 {max} 之间的整数，或者留空。",
@@ -1437,12 +1421,6 @@
     "revokedToast": "密钥已撤销",
     "revokeFailed": "撤销密钥失败",
     "revokeDemoWarning": "这是演示对外公开的 Key。在这里撤销后，所有访客都无法再调用演示 API，直到重新签发演示凭据为止；演示账号仍然可以登录。想换一把 Key，请到「设置 → 演示模式」里重新签发凭据。",
-    "addBilibili": "添加 bilibili:read",
-    "bilibiliAddedToast": "{name} 现在可以读取 B 站了",
-    "bilibiliGap": "缺少 bilibili:read",
-    "bilibiliGapHint": "能读取抖音或 TikTok，但不能读取 B 站。密钥保留创建时的 scope，升级不会自动添加新的。",
-    "bilibiliGapBanner": "有 {count} 个可用密钥能读取抖音或 TikTok，却不能读取 B 站。密钥保留创建时的 scope，所以在 B 站支持加入之前创建的密钥，要手动加上 bilibili:read 才能调用 B 站接口。需要的密钥旁边点「添加 bilibili:read」即可。",
-    "bilibiliGapBannerReadOnly": "有 {count} 个可用密钥能读取抖音或 TikTok，却不能读取 B 站。密钥保留创建时的 scope，需要的话可以请运维或管理员为其加上 bilibili:read。",
     "emptyTitle": "还没有 API Key",
     "emptyDescription": "建议为每个脚本或 Agent 单独创建，这样泄露时只撤销其中一个即可，不影响其它调用方。",
     "search": "按名称、前缀或 scope 搜索",
@@ -1473,7 +1451,6 @@
     "endpoint": {
       "parse": "解析任意链接",
       "video": "作品详情",
-      "parts": "视频分P（多 P 视频）",
       "comments": "作品评论",
       "replies": "评论回复",
       "user": "作者资料",
@@ -1487,7 +1464,6 @@
       "mix": "作者自建合集（合辑 / 播放列表）",
       "followers": "作者粉丝列表",
       "following": "作者关注列表",
-      "popular": "热门与排行榜",
       "related": "相关推荐",
       "mixes": "作者的合集（合集 / 播放列表）",
       "music": "音乐详情",
@@ -1511,7 +1487,6 @@
     "failureTitle": "这次调用为什么失败",
     "guest": {
       "action": "添加已登录身份",
-      "bilibiliComments": "B 站只给游客看最热的三条评论（sort=new 时为最新的三条），且没有下一页。",
       "douyinAuthorPosts": "抖音给游客看的作者作品列表会略去最新的作品，所以这里的前几条未必是最新的；后续翻页也需要已登录身份。",
       "generic": "内容可能比已登录身份看到的少。",
       "tiktokSearchPosts": "TikTok 只给游客很薄的一页搜索结果——常常只有几条——且没有下一页。",
@@ -1549,9 +1524,6 @@
     "outOfRange": "请输入 {min} 到 {max} 之间的值。",
     "param": {
       "aweme_id": "作品 ID，与链接二选一。",
-      "board": "选择榜单：hot（当下热门，默认）、weekly（每周必看）、precious（入站必刷）或 rank（全站排行榜前 100）。",
-      "boardCursor": "hot 填页码，weekly 填期数（留空为最新一期）；precious 和 rank 各只有一页，会忽略它。",
-      "boardCount": "hot 的每页条数，最多 {max}。其他榜单按站点给的大小返回——weekly 一期 50 条，rank 100 条——会忽略它。",
       "collection_id": "收藏夹 ID，可从收藏夹链接或收藏夹列表中获取。",
       "comment_id": "要查看回复的那条评论。",
       "count": "每页条数，该平台最多 {max}。",
@@ -1562,11 +1534,9 @@
       "include_raw": "同时返回未经处理的平台原始响应。",
       "mix_id": "合集 ID，可从合集或播放列表链接中获取。",
       "needsRole": "需要 {role} 角色。当前登录的角色在此之下，所以这个参数不会被发送。",
-      "part": "多P视频的第几P，从 1 开始。返回的视频流就是那一P的。留空则为第 1 P，或链接里 ?p= 指定的那一P。",
       "proxy": "让上游请求走这个代理。除非管理员开启了 security.request_proxy，否则会被拒绝。",
       "refresh": "忽略缓存和正在进行的相同任务，重新向上游请求一次。不勾选时，在缓存窗口内重复调用是免费的：单个作品 30 分钟、作者主页 15 分钟、分页接口 5 分钟（设置页 cache.* 可改）。刷新会消耗一个身份和一次真实请求。",
       "sec_user_id": "作者稳定 ID，与链接二选一。",
-      "sort": "评论排序：hot（默认，最热）或 new（最新）。翻页时带上游标的同时请保持同一个排序。",
       "url": "作品或主页链接，也可以直接粘贴分享文案。",
       "wait": "服务端在同一连接上等待结果的秒数，超时则改为返回 task_id。",
       "music_id": "音乐 ID：作品 music 字段中的 music_id，或音乐链接末尾的数字。与链接二选一。",
@@ -1581,13 +1551,9 @@
       "live_id": "本场直播自己的 ID：直播间信息里返回的 live_id，或抖音 App 分享链接里的那串数字。与直播间、链接三选一。",
       "live_ids": "要查询的直播，用英文逗号分隔：每个直播间信息里返回的 live_id，最多 100 个。",
       "rankingLiveId": "要查询的那场直播：直播间正在直播时返回的 live_id。",
-      "trendingBoard": "哪一个榜单：hot（默认）、entertainment（娱乐）、society（社会）或 challenge（挑战）。B 站只有 hot。"
+      "trendingBoard": "哪一个榜单：hot（默认）、entertainment（娱乐）、society（社会）或 challenge（挑战）。"
     },
     "paramFor": {
-      "bilibili": {
-        "aweme_id": "bvid，例如 BV1xx411c7mD；av 号会自动转换。与链接二选一。",
-        "sec_user_id": "作者的数字 mid，即 space.bilibili.com 链接里的那串数字。与链接二选一。"
-      },
       "tiktok": {
         "profileUrl": "主页链接给出的是 @用户名，只有作者资料接口接受它；作者的各类列表需要 sec_user_id。",
         "sec_user_id": "作者的 secUid，以 MS4wLjABAAAA 开头。与链接二选一。",
@@ -1711,8 +1677,8 @@
     "detectedWithRejects": "{count, plural, other {# 条链接}}待提交 · {rejected, plural, other {# 行无法识别}}",
     "rejected": {
       "content_id": "只有作品 ID，没有平台信息。请改为粘贴链接，或指明它属于哪个平台。",
-      "bad_id": "全是数字，却不是抖音或 TikTok 的作品 ID：它们的 ID 高位记录着签发时的那一秒，而这一串对应的不是真实的时间。B 站视频请填 BV 号或链接。",
-      "unknown": "这一行里没有抖音、TikTok 或 B 站链接。"
+      "bad_id": "全是数字，却不是抖音或 TikTok 的作品 ID：它们的 ID 高位记录着签发时的那一秒，而这一串对应的不是真实的时间。",
+      "unknown": "这一行里没有抖音或 TikTok 链接。"
     }
   },
   "logs": {
@@ -1856,7 +1822,7 @@
       "title": "为平台 API 地址计算签名",
       "description": "纯算术运算，不发起任何请求，也不消耗身份。",
       "urlHint": "包含查询参数的完整 API 地址。签名会追加在你提供的内容之后。",
-      "userAgentHint": "抖音和 TikTok 会把它计入签名，B 站的 WBI 签名不用它。留空则使用默认的 Chrome UA。",
+      "userAgentHint": "抖音和 TikTok 会把它计入签名。留空则使用默认的 Chrome UA。",
       "userAgentPlaceholder": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ... Chrome/146.0.0.0 Safari/537.36",
       "msTokenHint": "仅 TikTok 需要。它会被封进签名，因此必须与请求实际携带的 token 一致——填一个假的比不填更糟。",
       "msTokenPlaceholder": "没有就留空",
@@ -1926,7 +1892,7 @@
       "valueLabel": "签名值或已签名的 URL",
       "valueHint": "粘贴完整的已签名 URL 最有用：只有这样才能确切知道每个参数覆盖了哪段字符串，也只有这样校验才跑得起来。单个参数值，或者 name=value 这样一对，同样可以。",
       "valuePlaceholder": "https://www.douyin.com/aweme/v1/web/aweme/detail/?…&a_bogus=…",
-      "userAgentHint": "抖音和 TikTok 会把 User-Agent 计入签名，B 站的 WBI 签名不会。填上它，结果就会告诉你正在发送的 UA 是不是签名时用的那个——这是手工构造请求时看起来完全正确却失败的最常见原因。",
+      "userAgentHint": "抖音和 TikTok 会把 User-Agent 计入签名。填上它，结果就会告诉你正在发送的 UA 是不是签名时用的那个——这是手工构造请求时看起来完全正确却失败的最常见原因。",
       "parameterLabel": "按什么参数解读",
       "parameterHint": "保持自动时，会按其他参数都不具备的特征来识别。手里拿着不常见的东西时可以自己指定。",
       "parameterAuto": "自动识别",
@@ -1979,8 +1945,7 @@
         "key_travels_in_the_envelope": "信封里带着自己的密钥——平台正是这样解密它的，我们也正是因此才能读得懂。",
         "constant_placeholder": "TikTok 网页端在每个 HTTP 请求上这里发的都是一个字面量；同名的真实算法只用于 websocket 握手。",
         "superseded_by_a_bogus": "抖音已改用 a_bogus。TikTok 网页端仍接受这个参数，部分抖音接口也还认。",
-        "issued_by_the_platform": "由平台为浏览器签发。它算不出来，只能取得——在「身份」标签页铸造一个身份。",
-        "wbi_keys_unavailable": "这个 md5 覆盖的密钥由 B 站向所有访客公开的两把密钥混合而成，本实例刚才没能取到它们。所以无法校验查询串，但这并不表示它有错。"
+        "issued_by_the_platform": "由平台为浏览器签发。它算不出来，只能取得——在「身份」标签页铸造一个身份。"
       }
     },
     "parse": {
@@ -1993,14 +1958,12 @@
     },
     "identity": {
       "title": "铸造游客身份",
-      "description": "抖音和 TikTok 通过真实浏览器访问，B 站通过一次普通 HTTP 请求，返回平台下发的 cookie。不做任何存储。",
+      "description": "通过真实浏览器访问抖音或 TikTok，返回平台下发的 cookie。不做任何存储。",
       "proxyHint": "通过该出口铸造，使 cookie 与你后续使用的地址一致。受 security.request_proxy 设置约束。",
       "action": "铸造",
       "slow": "耗时数十秒：需要启动浏览器、加载页面并等待其脚本执行完毕。",
-      "plainHttp": "向 B 站发一次普通 HTTP 请求，不涉及浏览器。",
       "cookies": "Cookie",
       "cookiesHint": "请整套一起使用。其中 msToken 与 UIFID_TEMP 是任何算法都无法生成的。",
-      "cookiesHintBilibili": "请整套一起使用。buvid3 和 buvid4 是 B 站下发的访客 ID，b_nut 是下发时间。",
       "fingerprint": "指纹",
       "fingerprintHint": "请使用该 User-Agent 发送请求。cookie 与 UA 不匹配的身份比没有身份更弱。"
     },
@@ -2008,7 +1971,7 @@
       "title": "批量解析 ID",
       "description": "把粘贴进来的一列链接和作品 ID 分门别类，不发起任何请求。不消耗身份，也没有任何数据离开这台机器。",
       "field": "链接与 ID",
-      "hint": "一行一个，空行和重复行会自动去掉。抖音和 TikTok 的作品 ID 里带着它被签发的那一秒，所以输入错误会在这里就被指出来，而不是变成一次上游请求；B 站的 BV 号单独一行也能识别。",
+      "hint": "一行一个，空行和重复行会自动去掉。抖音和 TikTok 的作品 ID 里带着它被签发的那一秒，所以输入错误会在这里就被指出来，而不是变成一次上游请求。",
       "action": "{count, plural, =0 {解析} other {解析 # 行}}",
       "copyIds": "复制所有 ID",
       "copied": "ID 已复制",
@@ -2243,7 +2206,7 @@
         "label": "单个作品",
         "description": "粘贴链接或作品 ID。如果本实例没见过这个作品，会先抓取再下载。链接不会决定去连接哪个主机——它只会和本程序认识的平台做匹配，实际用到的只有里面的作品 ID。",
         "field": "链接或作品 ID",
-        "hint": "可以是分享链接、包含链接的分享文案，或者纯作品 ID。链接自带平台信息，B 站的 BV 号和 av 号也是；纯数字需要用左边的菜单指定。",
+        "hint": "可以是分享链接、包含链接的分享文案，或者纯作品 ID。链接自带平台信息；纯数字需要用左边的菜单指定。",
         "placeholder": "https://www.douyin.com/video/7408915107113127220",
         "action": "保存媒体"
       },
@@ -2259,7 +2222,7 @@
         "label": "评论",
         "description": "读取一个作品的评论并保存为 JSON 文件。评论是数据不是媒体，所以它下载到你的浏览器，而不是服务器的媒体卷。",
         "field": "链接或作品 ID",
-        "hint": "最多翻 5 页，走身份池读取，每页按平台上限取：抖音 50 条、TikTok 35 条、B 站 20 条。每一页都是一次真实请求。",
+        "hint": "最多翻 5 页，走身份池读取，每页按平台上限取：抖音 50 条、TikTok 35 条。每一页都是一次真实请求。",
         "placeholder": "https://www.douyin.com/video/7408915107113127220",
         "action": "保存评论"
       },
@@ -2267,7 +2230,7 @@
         "label": "作者的作品",
         "description": "把某个作者最近一页的作品全部排队下载。粘贴他的主页链接即可，平台信息从链接里来。",
         "field": "主页链接或作者 ID",
-        "hint": "可以是主页链接，也可以是资料库和调试台里给你的作者 ID：抖音是 sec_user_id，TikTok 是 secUid，B 站是数字 mid。链接自带平台信息；纯 ID 需要用左边的菜单指定。",
+        "hint": "可以是主页链接，也可以是资料库和调试台里给你的作者 ID：抖音是 sec_user_id，TikTok 是 secUid。链接自带平台信息；纯 ID 需要用左边的菜单指定。",
         "placeholder": "https://www.douyin.com/user/MS4wLjABAAAA… 或 MS4wLjABAAAA…",
         "action": "排队下载"
       }
@@ -2323,22 +2286,9 @@
       "signIn": "添加已登录的身份",
       "firstError": "第一个失败的原因：{message}",
       "guest": {
-        "bilibiliComments": "这次是游客身份应答的，而 B 站只给游客看最热的三条评论——实际评论可能多得多。",
         "douyinAuthor": "这次是游客身份应答的，而抖音给游客看的作者作品会漏掉最新的几条——最新作品可能不在其中。",
         "generic": "这次是游客身份应答的，拿到的可能比已登录身份看到的少。"
       }
-    },
-    "part": {
-      "label": "分P",
-      "hint": "B 站视频可以分成好几 P。普通下载只存第 1 P；选择别的 P 会把它单独存到一个文件夹里。链接里的 ?p= 也能指定分 P。",
-      "first": "第 1 P（默认）",
-      "firstOption": "P1 · {title} · {duration}（默认）",
-      "numbered": "第 {part} P",
-      "option": "P{part} · {title} · {duration}",
-      "load": "列出分P",
-      "loaded": "共 {count} P",
-      "single": "这个视频只有一 P。",
-      "failed": "无法获取分P列表。仍然可以下载第 1 P，或链接指定的那一 P。"
     }
   },
   "library": {
@@ -2567,8 +2517,8 @@
       "kind": "关注",
       "target": "目标",
       "targetHint": {
-        "author": "主页链接，或作者的稳定 ID：抖音是 sec_user_id，TikTok 是 secUid，B 站是数字 mid。不要填抖音号之类的用户名，用户会改。填链接时平台以链接为准。",
-        "content": "作品链接，或归档里保存的作品 ID（B 站是 BV 号）。填链接时平台以链接为准。"
+        "author": "主页链接，或作者的稳定 ID：抖音是 sec_user_id，TikTok 是 secUid。不要填抖音号之类的用户名，用户会改。填链接时平台以链接为准。",
+        "content": "作品链接，或归档里保存的作品 ID。填链接时平台以链接为准。"
       },
       "interval": "每隔",
       "label": "名称",
@@ -2732,7 +2682,7 @@
       "become": "想赞助这个项目，请访问 github.com/sponsors/evil0ctal。",
       "label": "赞助商"
     },
-    "tagline": "自部署的抖音、TikTok 与 B 站数据接口，以及运行它的控制台。",
+    "tagline": "自部署的抖音与 TikTok 数据接口，以及运行它的控制台。",
     "title": "关于"
   },
   "mcp": {

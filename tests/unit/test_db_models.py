@@ -291,7 +291,7 @@ class TestConstraints:
 
     def test_identity_platform_and_source_are_constrained(self) -> None:
         checks = _checks("identities")
-        assert set(Platform) == {Platform.DOUYIN, Platform.TIKTOK, Platform.BILIBILI}
+        assert set(Platform) == {Platform.DOUYIN, Platform.TIKTOK}
         for platform in Platform:
             assert platform.value in checks["ck_identities_platform"]
         assert "minted" in checks["ck_identities_source"]

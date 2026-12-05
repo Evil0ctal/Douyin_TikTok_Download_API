@@ -833,10 +833,7 @@ class FetchService:
                 # endpoint answers in a shape this build cannot read.
                 raise UpstreamChanged("response.body", platform=platform.value)
 
-            payload = await self._follow_up(
-                session, adapter, endpoint, call.payload, ctx, params=params
-            )
-            parsed = parse(payload)
+            parsed = parse(call.payload)
             result = _dump(parsed, include_raw=ctx.include_raw)
             guest_fallback = (
                 login is LoginNeed.PREFERRED
@@ -862,68 +859,6 @@ class FetchService:
             )
 
         raise Internal("unreachable")
-
-    async def _follow_up(
-        self,
-        session: AsyncSession,
-        adapter: PlatformAdapter,
-        endpoint: str,
-        payload: dict[str, Any],
-        ctx: FetchContext,
-        *,
-        params: Mapping[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        """The second call an answer asked for, folded in - or the answer alone.
-
-        Made through :meth:`_call_once` like any other call: scheduled on the
-        pool, signed, classified and written to the request log under its own
-        endpoint name, so it is neither free nor invisible. A pinned request
-        stays on its identity.
-
-        Its failure is not the request's, unless the plan says it is.
-        Bilibili's detail is a real answer without its ``playurl``; refusing it
-        because the second call was rate-limited would turn a missing stream
-        into a missing post. The weekly selection's index is not an answer at
-        all without the issue it names, and a part asked for by number is not
-        that part without its own file - those raise as the first call would.
-        """
-        plan = adapter.follow_up(endpoint, payload, params)
-        if plan is None:
-            return payload
-        spec = adapter.endpoints.specs.get(plan.endpoint)
-        login = spec.login_for(plan.params) if spec is not None else LoginNeed.NONE
-        try:
-            extra = await self._call_once(
-                session,
-                adapter,
-                plan.endpoint,
-                dict(plan.params),
-                ctx,
-                started=time.monotonic(),
-                login=login,
-            )
-        except DtkError as exc:
-            log.warning(
-                "fetch.follow_up_refused",
-                endpoint=plan.endpoint,
-                after=endpoint,
-                error=exc.code.value,
-            )
-            if plan.required:
-                raise
-            return payload
-        if extra.outcome is not Outcome.OK or extra.payload is None:
-            log.warning(
-                "fetch.follow_up_failed",
-                endpoint=plan.endpoint,
-                after=endpoint,
-                outcome=extra.outcome.value,
-                error=extra.error_code,
-            )
-            if plan.required:
-                raise _follow_up_error(plan.endpoint, extra.outcome, self._cooldown_base)
-            return payload
-        return plan.merge(payload, extra.payload)
 
     async def _log_request(
         self,
@@ -1054,23 +989,6 @@ def _to_transport_spec(
         # make every log line unique and uncorrelatable.
         endpoint=endpoint,
     )
-
-
-def _follow_up_error(endpoint: str, outcome: Outcome, cooldown: int) -> DtkError:
-    """What a required follow-up's failure is, in the first call's terms."""
-    details = {"endpoint": endpoint}
-    if outcome is Outcome.RISK_CONTROL:
-        return UpstreamRiskControl(
-            "the platform returned a risk-control response",
-            retry_after=cooldown,
-            details=details,
-        )
-    if outcome is Outcome.BUSINESS_ERROR:
-        return NotFound("the requested content does not exist or is unavailable", details=details)
-    if outcome is Outcome.NETWORK_ERROR:
-        return UpstreamUnreachable("upstream unreachable", details=details)
-    # Classified OK and still no JSON: the shape this build cannot read.
-    return UpstreamChanged("response.body", platform=endpoint.split(".", 1)[0])
 
 
 def _elapsed_ms(started: float) -> int:

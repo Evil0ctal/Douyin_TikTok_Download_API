@@ -739,10 +739,10 @@ class SignerRegistry:
     def _rpc_for(self, platform: Platform) -> Signer | None:
         """browser-rpc, if it can sign for ``platform`` at all.
 
-        It cannot for Bilibili: its page holds Douyin's and TikTok's SDKs. Every
-        decision below that would cross to it treats a platform it cannot sign
-        as having no browser - otherwise `signing.mode=rpc` would hand Bilibili
-        requests to a page that answers them with a signature for nothing.
+        Its page holds Douyin's and TikTok's SDKs. Every decision below that
+        would cross to it treats a platform it cannot sign as having no browser -
+        otherwise `signing.mode=rpc` would hand such requests to a page that
+        answers them with a signature for nothing.
         """
         return self._rpc if platform in RPC_PLATFORMS else None
 

@@ -1,10 +1,8 @@
 """The minting backoff the console reads, per platform.
 
-The worker rests each minting route on its own - the browser for Douyin and
-TikTok, plain HTTP for Bilibili - since 5.1.6. The record the console reads
-did not follow: it was one Redis key for the whole job, so a browser that was
-down showed every platform as resting, and the next Bilibili guest minted over
-HTTP cleared it while Douyin was still holding off.
+One record per platform, so each platform's row in the console reads its own
+state. A failed browser mint rests every platform the browser mints, and a
+browser mint that succeeds clears them all again.
 
 A small in-memory Redis stands in for the real one; tests/integration/
 test_mint_log.py covers the key lifetimes against the real thing.
@@ -19,7 +17,7 @@ import pytest
 from dtk.core.types import Platform
 from dtk.identity import mint_log
 from dtk.identity.minting import BrowserRpcUnavailable
-from tests.unit.test_worker import FakeNativeMinter, FakeRpc, PerPlatformPool, make_filler
+from tests.unit.test_worker import FakeRpc, PerPlatformPool, make_filler
 
 
 class MemoryRedis:
@@ -105,15 +103,14 @@ async def test_a_backoff_is_recorded_for_each_platform_its_route_mints(
     assert snapshot["backoff"]["failures"] == 2
 
 
-async def test_recovering_one_route_leaves_the_other_resting(redis: MemoryRedis) -> None:
+async def test_recovering_clears_only_the_platforms_it_names(redis: MemoryRedis) -> None:
     await mint_log.backing_off(
         (Platform.DOUYIN, Platform.TIKTOK), route="browser", failures=1, seconds=60
     )
-    await mint_log.backing_off((Platform.BILIBILI,), route="native", failures=3, seconds=240)
 
-    await mint_log.recovered((Platform.BILIBILI,))
+    await mint_log.recovered((Platform.TIKTOK,))
 
-    assert set((await mint_log.snapshot())["backoffs"]) == {"douyin", "tiktok"}
+    assert set((await mint_log.snapshot())["backoffs"]) == {"douyin"}
 
 
 async def test_nothing_resting_is_an_empty_mapping(redis: MemoryRedis) -> None:
@@ -122,11 +119,9 @@ async def test_nothing_resting_is_an_empty_mapping(redis: MemoryRedis) -> None:
     assert snapshot["backoff"] is None
 
 
-async def test_a_browser_failure_rests_douyin_and_tiktok_but_not_bilibili(
-    redis: MemoryRedis,
-) -> None:
+async def test_a_browser_failure_rests_douyin_and_tiktok(redis: MemoryRedis) -> None:
     rpc = FakeRpc(error=BrowserRpcUnavailable("browser is down"))
-    filler = make_filler(rpc, PerPlatformPool({}), native=FakeNativeMinter())
+    filler = make_filler(rpc, PerPlatformPool({}))
 
     result = await filler.top_up_once(Platform.DOUYIN)
 
@@ -134,23 +129,9 @@ async def test_a_browser_failure_rests_douyin_and_tiktok_but_not_bilibili(
     assert set((await mint_log.snapshot())["backoffs"]) == {"douyin", "tiktok"}
 
 
-async def test_a_bilibili_mint_no_longer_clears_the_browsers_backoff(
-    redis: MemoryRedis,
-) -> None:
-    """The bug: any success deleted the one shared key."""
-    rpc = FakeRpc(error=BrowserRpcUnavailable("browser is down"))
-    filler = make_filler(rpc, PerPlatformPool({}), native=FakeNativeMinter())
-    await filler.top_up_once(Platform.DOUYIN)
-
-    minted = await filler.top_up_once(Platform.BILIBILI)
-
-    assert minted.minted is True
-    assert set((await mint_log.snapshot())["backoffs"]) == {"douyin", "tiktok"}
-
-
 async def test_a_browser_success_clears_both_browser_platforms(redis: MemoryRedis) -> None:
     rpc = FakeRpc(error=BrowserRpcUnavailable("browser is down"))
-    filler = make_filler(rpc, PerPlatformPool({}), native=FakeNativeMinter())
+    filler = make_filler(rpc, PerPlatformPool({}))
     await filler.top_up_once(Platform.TIKTOK)
 
     rpc.error = None

@@ -39,19 +39,13 @@ _IDENTIFIER_HEAD = re.compile(r"^[a-z][a-z0-9]*[._][a-z0-9]")
 
 #: Attached to a result a guest identity served on an endpoint that gives
 #: guests less. The data is real and complete-looking, which is the problem.
-#: Keyed by endpoint because what a guest misses differs: one sentence about
-#: Douyin's feed was attached to Bilibili's comments too, once they were the
-#: second endpoint to prefer a signed-in identity.
+#: Keyed by endpoint because what a guest misses differs, and one sentence
+#: about one endpoint's feed must not be attached to another's.
 _GUEST_FALLBACK = "No signed-in identity was available, so a guest answered."
 _GUEST_MISSES: Final[dict[str, str]] = {
     "douyin.author_posts": (
         "Douyin leaves an author's newest posts out of what it shows a guest: the "
         "first items here may not be the latest, and later pages need a logged-in "
-        "cookie."
-    ),
-    "bilibili.comments": (
-        "Bilibili shows a guest only the three hottest comments (the three newest "
-        "with sort='new') and no further page; the full thread needs a logged-in "
         "cookie."
     ),
 }

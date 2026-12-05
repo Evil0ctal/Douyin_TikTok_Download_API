@@ -59,10 +59,10 @@ def _missing_scopes(credentials: demo.DemoCredentials | None) -> list[str]:
     """What this release would publish that the live key does not hold.
 
     A key is minted with the scopes of the release that minted it and an
-    upgrade does not touch it, so after 5.1.6 a demo published before it went
-    on reading Douyin and TikTok and refusing Bilibili, with nothing on the
-    console to say why. Empty when there is no key to compare: "not
-    provisioned" is its own state and says so already.
+    upgrade does not touch it, so a demo published before a scope was added
+    went on refusing what that scope opens, with nothing on the console to say
+    why. Empty when there is no key to compare: "not provisioned" is its own
+    state and says so already.
     """
     if credentials is None or not credentials.api_key_prefix:
         return []

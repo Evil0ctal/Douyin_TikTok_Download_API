@@ -97,11 +97,7 @@ export function useRotationEndpoints(platform: Platform | null): {
 export function useEndpointLabel(): (row: Pick<CapabilityRow, 'operation' | 'endpoint'>) => string {
   const { t } = useTranslation('console')
   return (row) => {
-    const entry =
-      CATALOG.find((candidate) => candidate.operation === row.operation) ??
-      (/^(popular|ranking)/.test(row.operation)
-        ? CATALOG.find((candidate) => candidate.id === 'popular')
-        : undefined)
+    const entry = CATALOG.find((candidate) => candidate.operation === row.operation)
     return entry ? t(`playground.endpoint.${entry.id}`, { defaultValue: row.endpoint }) : row.endpoint
   }
 }

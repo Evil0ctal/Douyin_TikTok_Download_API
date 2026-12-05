@@ -78,7 +78,7 @@ def test_the_console_s_copy_of_the_table_agrees() -> None:
     """web/src/lib/types.ts mirrors the table so a fixed page size can stay under it.
 
     The comments save on the Downloads page sent 50 to every platform, a 400 on
-    TikTok and Bilibili, because the console had no copy at all.
+    TikTok, because the console had no copy at all.
     """
     types_ts = Path(__file__).resolve().parents[2] / "web" / "src" / "lib" / "types.ts"
     if not types_ts.exists():

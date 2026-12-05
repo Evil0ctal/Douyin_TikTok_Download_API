@@ -6,7 +6,7 @@ import { marked } from '@/lib/spacing'
 import { useFormatters } from './useFormatters'
 
 /**
- * A platform as people say it - Douyin, TikTok, Bilibili - in this language.
+ * A platform as people say it - Douyin, TikTok - in this language.
  *
  * Pages printed the wire value, which is an identifier and not a name; in
  * Chinese it read as the one English word in a sentence. Falls back to the

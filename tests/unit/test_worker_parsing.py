@@ -254,19 +254,6 @@ class TestCompletingAShareLinkToALiveRoom:
         assert caught.value.details["reason"] == "wrong_resource"
 
 
-def test_a_bilibili_folder_link_is_answered_with_its_videos():
-    """Bilibili has no folder detail; its folder list carries name, cover and size.
-
-    The link used to map onto ``bilibili.collection_detail``, which does not
-    exist, and /parse refused every folder link with INVALID_PARAM.
-    """
-    endpoint, params = to_call(
-        identify("https://space.bilibili.com/18202105/favlist?fid=58074805&ftype=create")
-    )
-    assert endpoint == "bilibili.collection_posts"
-    assert params == {"collection_id": "58074805"}
-
-
 @pytest.mark.parametrize(
     "link",
     [
@@ -275,16 +262,12 @@ def test_a_bilibili_folder_link_is_answered_with_its_videos():
         TIKTOK_VIDEO,
         "https://www.tiktok.com/@someone",
         "https://www.tiktok.com/@someone/collection/Folder-7372484719365098803",
-        "https://www.bilibili.com/video/BV1xx411c7mD",
-        "https://space.bilibili.com/670061998",
-        "https://space.bilibili.com/18202105/favlist?fid=58074805",
         "https://www.douyin.com/music/7661456186985761599",
         "https://www.tiktok.com/music/original-sound-7686730447438514957",
         "https://www.douyin.com/hashtag/1592544802272436",
         "https://www.tiktok.com/tag/hibachi",
         "https://live.douyin.com/615171448842",
         "https://www.tiktok.com/@ventisfit/live",
-        "https://live.bilibili.com/173551",
         "https://webcast.amemv.com/douyin/webcast/reflow/7318296342189919011",
     ],
 )

@@ -66,7 +66,6 @@ from dtk.identity.importing import (
     to_cookie_header,
 )
 from dtk.identity.marks import pool_marks
-from dtk.identity.minting.native import NATIVE_MINT_PLATFORMS
 from dtk.identity.pool import IdentityPool
 from dtk.scheduler.health import score
 from dtk.signing.native.websign import UIFID_COOKIE_NAMES, VERIFY_FP_COOKIE
@@ -94,11 +93,6 @@ _SESSION_COOKIE: Final[Mapping[str, tuple[str, int]]] = MappingProxyType(
     {
         Platform.TIKTOK.value: ("msToken", 144),
         Platform.DOUYIN.value: ("UIFID_TEMP", 32),
-        # The visitor id finger/spi hands out. No bootstrap value of it has
-        # been measured, so present is enough. Without an entry every Bilibili
-        # row read "Unknown", which on this column means "this build cannot
-        # tell" - not true of a cookie it refuses to import without.
-        Platform.BILIBILI.value: ("buvid3", 1),
     }
 )
 
@@ -157,16 +151,6 @@ def _session_health(platform: str, cookies: Mapping[str, str]) -> dict[str, Any]
 #: sign without.
 _SIGNING_COOKIES: Final[frozenset[str]] = frozenset({*UIFID_COOKIE_NAMES, VERIFY_FP_COOKIE})
 
-#: Cookies that belong to a login without being the one that proves it, so
-#: they are shown as part of it. Not session markers: `bili_jct` without
-#: `SESSDATA` is a CSRF token for a session the jar does not hold, and counting
-#: it would mark a guest as logged in. Shown as "other" they read as noise in
-#: the very paste whose login an operator is checking.
-_LOGIN_COMPANIONS: Final[frozenset[str]] = frozenset(
-    {"bili_jct", "DedeUserID", "DedeUserID__ckMd5"}
-)
-
-
 #: The export document's shape. Bumped when an entry gains or loses a field,
 #: so an importer can refuse a file it would silently read wrong rather than
 #: dropping a fingerprint and producing an identity the platform can tell apart
@@ -219,11 +203,10 @@ def _cookie_role(name: str, platform: Platform | None = None) -> str:
     which names this build treats as load bearing; the console renders the
     prose, and an unknown name still gets an honest "other".
 
-    Required is judged against ``platform`` when there is one. Against every
-    platform at once, a `ttwid` pasted into a Bilibili import read as required
-    by the one platform that never asks for it.
+    Required is judged against ``platform`` when there is one, and against
+    every platform at once when there is not.
     """
-    if name in SESSION_MARKERS or name in _LOGIN_COMPANIONS:
+    if name in SESSION_MARKERS:
         return "session"
     required_sets = [REQUIRED.get(platform, ())] if platform is not None else REQUIRED.values()
     if any(name in required for required in required_sets):
@@ -688,8 +671,7 @@ async def pool_level(request: Request, principal: Principal = Depends(read_admin
     Redis rather than from this database, because a failed mint writes no row -
     which is exactly why a pool that stubbornly will not refill used to look
     identical to one nobody asked to refill. `activity.backoffs` is keyed by
-    platform: the browser and plain HTTP back off separately, so Douyin can be
-    resting while Bilibili mints.
+    platform.
 
     `logins` counts each platform's logged-in identities by what rotation can
     do with them: `rotating` ones it hands out to the endpoints that need a
@@ -706,7 +688,7 @@ async def pool_level(request: Request, principal: Principal = Depends(read_admin
     min_size = int(config.get("pool.min_size"))
     target_size = max(min_size, int(config.get("pool.target_size")))
     max_fail_streak = max(1, int(config.get("pool.max_fail_streak")))
-    browser = bool(getattr(request.app.state.settings, "browser_rpc_url", "") or "")
+    can_mint = bool(getattr(request.app.state.settings, "browser_rpc_url", "") or "")
 
     identities = IdentityPool(request.app.state.cipher)
     needs_login = {platform.value: _login_required_endpoints(platform) for platform in Platform}
@@ -736,9 +718,6 @@ async def pool_level(request: Request, principal: Principal = Depends(read_admin
                 "below_minimum": marks.auto and usable < marks.min_size,
                 "min_size": marks.min_size,
                 "target_size": marks.target_size,
-                # Per platform: Bilibili guests are minted over plain HTTP, so
-                # they can be minted where the others need a browser.
-                "can_mint": browser or platform in NATIVE_MINT_PLATFORMS,
                 # Whether each number is this platform's own or the global one,
                 # so the console can offer "back to the default" honestly.
                 "min_inherited": marks.min_inherited,
@@ -759,9 +738,7 @@ async def pool_level(request: Request, principal: Principal = Depends(read_admin
             "min_size": min_size,
             "target_size": target_size,
             "max_fail_streak": max_fail_streak,
-            # Whether any platform can be minted here. Kept for clients written
-            # before the per-platform flag; read that one to decide a button.
-            "can_mint": browser or bool(NATIVE_MINT_PLATFORMS),
+            "can_mint": can_mint,
             "platforms": platforms,
             "activity": await mint_log.snapshot(),
         },
@@ -780,9 +757,8 @@ async def mint(
 ) -> Any:
     """Queue a minting job per identity requested.
 
-    Minting takes seconds and is not on the request path - Douyin and TikTok
-    drive a real browser through the proxy, Bilibili makes one plain HTTP
-    request through it - so it is queued like any other job (doc 02).
+    Minting takes seconds and is not on the request path - it drives a real
+    browser through the proxy - so it is queued like any other job (doc 02).
     """
     task_ids: list[str] = []
     for _ in range(body.count):
@@ -824,10 +800,8 @@ async def import_identity(
     here than in a week of failing requests.
 
     The report says which role each cookie plays for the chosen platform and
-    which platform the cookie names point at. The console kept its own copy of
-    the first, which knew only ByteDance cookies and labelled a whole Bilibili
-    jar "other"; the second is how it offers to switch a paste it was given
-    under the wrong platform.
+    which platform the cookie names point at. The second is how the console
+    offers to switch a paste it was given under the wrong platform.
 
     ``reserved`` stores the identity already out of rotation, so a login that
     was imported to serve the requests that name it is never handed to anything

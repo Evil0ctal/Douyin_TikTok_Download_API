@@ -78,7 +78,7 @@ _POLICIES: dict[str, EndpointPolicy] = {
         # 1.2 MB for a full room's 200 viewers, so a slower bucket than the
         # room's own.
         EndpointPolicy("douyin.live_ranking", capacity=3, refill_per_sec=0.15, risk_weight=1.2),
-        # The same board for everyone, cached; asked rarely, like Bilibili's.
+        # The same board for everyone, cached, so it is asked rarely.
         EndpointPolicy("douyin.trending", capacity=4, refill_per_sec=0.20, risk_weight=1.0),
         EndpointPolicy("tiktok.content_detail", capacity=5, refill_per_sec=0.30, risk_weight=1.0),
         EndpointPolicy("tiktok.author_profile", capacity=4, refill_per_sec=0.20, risk_weight=1.2),
@@ -118,55 +118,6 @@ _POLICIES: dict[str, EndpointPolicy] = {
         # One call answers for up to a hundred rooms, so a poller spends one
         # token where it would have spent a hundred on /live.
         EndpointPolicy("tiktok.live_status", capacity=4, refill_per_sec=0.20, risk_weight=1.0),
-        EndpointPolicy("bilibili.session_check", capacity=3, refill_per_sec=0.20, risk_weight=1.0),
-        EndpointPolicy("bilibili.content_detail", capacity=5, refill_per_sec=0.30, risk_weight=1.0),
-        # Asked once per detail, by the fetch layer, for the file itself. Same
-        # rate as the detail it follows, or every detail would wait on it.
-        EndpointPolicy(
-            "bilibili.content_streams", capacity=5, refill_per_sec=0.30, risk_weight=1.0
-        ),
-        EndpointPolicy("bilibili.author_profile", capacity=4, refill_per_sec=0.20, risk_weight=1.0),
-        # Slower than the other platforms' feeds: a burst of a dozen requests
-        # from one egress was enough to turn this endpoint into 412 pages for a
-        # few minutes on 2026-10-18.
-        EndpointPolicy("bilibili.author_posts", capacity=2, refill_per_sec=0.08, risk_weight=1.8),
-        EndpointPolicy("bilibili.comments", capacity=3, refill_per_sec=0.15, risk_weight=1.2),
-        EndpointPolicy(
-            "bilibili.comment_replies", capacity=3, refill_per_sec=0.15, risk_weight=1.2
-        ),
-        EndpointPolicy(
-            "bilibili.author_collections", capacity=3, refill_per_sec=0.15, risk_weight=1.2
-        ),
-        EndpointPolicy(
-            "bilibili.collection_posts", capacity=3, refill_per_sec=0.15, risk_weight=1.2
-        ),
-        EndpointPolicy("bilibili.content_parts", capacity=5, refill_per_sec=0.30, risk_weight=1.0),
-        # The boards are the same lists for everyone and are cached, so they
-        # are asked rarely; unsigned and light, they sit with the detail.
-        EndpointPolicy("bilibili.popular", capacity=4, refill_per_sec=0.20, risk_weight=1.0),
-        EndpointPolicy("bilibili.popular_weekly", capacity=4, refill_per_sec=0.20, risk_weight=1.0),
-        # Asked once per weekly page, right after the index. Same rate, or
-        # every page would wait on it.
-        EndpointPolicy(
-            "bilibili.popular_weekly_issue", capacity=4, refill_per_sec=0.20, risk_weight=1.0
-        ),
-        EndpointPolicy(
-            "bilibili.popular_precious", capacity=4, refill_per_sec=0.20, risk_weight=1.0
-        ),
-        # Guarded like the uploader space - without the dm report it answers
-        # -352 - so it gets the comment endpoints' slower bucket.
-        EndpointPolicy("bilibili.ranking", capacity=3, refill_per_sec=0.15, risk_weight=1.2),
-        EndpointPolicy("bilibili.related_posts", capacity=4, refill_per_sec=0.20, risk_weight=1.2),
-        EndpointPolicy("bilibili.search_posts", capacity=2, refill_per_sec=0.08, risk_weight=1.5),
-        EndpointPolicy("bilibili.search_authors", capacity=2, refill_per_sec=0.08, risk_weight=1.5),
-        # Unsigned and from the space page, like the folder list beside them.
-        EndpointPolicy("bilibili.author_mixes", capacity=3, refill_per_sec=0.15, risk_weight=1.2),
-        EndpointPolicy("bilibili.mix_posts", capacity=3, refill_per_sec=0.15, risk_weight=1.2),
-        EndpointPolicy("bilibili.live_room", capacity=4, refill_per_sec=0.20, risk_weight=1.2),
-        EndpointPolicy("bilibili.trending", capacity=4, refill_per_sec=0.20, risk_weight=1.0),
-        # Asked right after a room that is on, as content_streams follows a
-        # detail. The same rate, or every live room would wait on it.
-        EndpointPolicy("bilibili.live_streams", capacity=4, refill_per_sec=0.20, risk_weight=1.0),
     ]
 }
 

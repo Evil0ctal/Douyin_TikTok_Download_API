@@ -32,7 +32,6 @@ import {
   useApiMutation,
   useApiQuery,
   useFormatters,
-  usePlatformInSentence,
   usePlatformName,
   useSetupStatus,
 } from '@/hooks'
@@ -529,17 +528,15 @@ function ProxyStep({ onNext }: { onNext: () => void }) {
 /* Step 3: first mint                                                          */
 /* -------------------------------------------------------------------------- */
 
-/** The half of GET /admin/identities/pool this step needs. */
+/** The part of GET /admin/identities/pool this step needs. */
 interface PoolMintability {
   can_mint: boolean
-  platforms: { platform: Platform; can_mint?: boolean }[]
 }
 
 function MintStep({ onNext }: { onNext: () => void }) {
   const { t } = useTranslation(['setup', 'console', 'common'])
   const toast = useToast()
   const platformName = usePlatformName()
-  const platformPhrase = usePlatformInSentence()
 
   // Douyin and TikTok are minted in a real browser, and the browser is an
   // optional container - docker/compose.yml keeps it behind the `browser`
@@ -547,25 +544,15 @@ function MintStep({ onNext }: { onNext: () => void }) {
   // need the heaviest image in the stack. That is a supported way to run this,
   // but the step used to offer Mint anyway, so the documented default
   // configuration answered the first thing a new operator does with
-  // NOT_CONFIGURED. Then Bilibili arrived, minted over plain HTTP, and a check
-  // for the browser hid the one platform that needs nothing - so the step asks
-  // the pool which platforms can be minted here instead.
+  // NOT_CONFIGURED - so the step asks the pool whether anything can be minted
+  // here first. Until it answers, the step is offered rather than withdrawn.
   const pool = useApiQuery<PoolMintability>({
     key: ['setup', 'mintable'],
     path: paths.identities.pool,
   })
-  const mintable = useMemo<Platform[]>(() => {
-    const level = pool.data
-    if (!level) return [...PLATFORMS]
-    return level.platforms
-      .filter((row) => row.can_mint ?? level.can_mint)
-      .map((row) => row.platform)
-  }, [pool.data])
-  const canMint = mintable.length > 0
-  const browserOnly = PLATFORMS.filter((value) => !mintable.includes(value))
+  const canMint = pool.data?.can_mint ?? true
 
-  const [chosen, setPlatform] = useState<Platform>('douyin')
-  const platform = mintable.includes(chosen) ? chosen : (mintable[0] ?? chosen)
+  const [platform, setPlatform] = useState<Platform>('douyin')
   const [count, setCount] = useState(1)
   const [minted, setMinted] = useState(0)
   const [waiting, setWaiting] = useState(false)
@@ -624,7 +611,7 @@ function MintStep({ onNext }: { onNext: () => void }) {
             onChange={(event) => {
               setPlatform(event.target.value as Platform)
             }}
-            options={mintable.map((value) => ({ value, label: platformName(value) }))}
+            options={PLATFORMS.map((value) => ({ value, label: platformName(value) }))}
           />
           <Input
             label={t('console:identity.mint.count')}
@@ -640,17 +627,6 @@ function MintStep({ onNext }: { onNext: () => void }) {
           />
         </div>
 
-        {browserOnly.length > 0 ? (
-          <>
-            <p className="u-xs u-muted">
-              {t('setup:mint.browserOnly', { platforms: platformPhrase(browserOnly) })}
-            </p>
-            <CodeBlock
-              language="text"
-              code="docker compose -p dtk -f docker/compose.yml --profile browser up -d"
-            />
-          </>
-        ) : null}
         {busy ? <p className="u-xs u-muted">{t('setup:mint.running')}</p> : null}
         {minted > 0 && !busy ? (
           <p className="u-row" style={{ color: 'var(--success)' }}>

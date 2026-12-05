@@ -153,7 +153,7 @@ function poolCounts(pool: unknown, depth = 0): PoolCounts {
 /**
  * One platform's census, or every platform's summed when the call names none.
  *
- * The panel used to sum all three whatever was selected, so a Bilibili call
+ * The panel used to sum every platform whatever was selected, so a TikTok call
  * failing with IDENTITY_POOL_EXHAUSTED sat beside "active 6" - six Douyin
  * identities that could never have served it - and the empty-pool hint only
  * appeared once every platform was empty.
@@ -205,7 +205,6 @@ function authorTargetOf(data: unknown): AuthorTarget | null {
  */
 const GUEST_NOTES: Readonly<Record<string, string>> = {
   'douyin.author_posts': 'playground.guest.douyinAuthorPosts',
-  'bilibili.comments': 'playground.guest.bilibiliComments',
   'tiktok.search_posts': 'playground.guest.tiktokSearchPosts',
 }
 
@@ -263,8 +262,6 @@ const SIGNATURE_PARAMS: readonly string[] = [
   'verifyFp',
   'fp',
   'uifid',
-  'w_rid',
-  'wts',
 ]
 
 /** Only ever null when the caller did not ask, or may not see it. */
@@ -292,7 +289,7 @@ function readExplanation(meta: ResponseMeta | undefined): Explanation | null {
  * Worth finding: Douyin and TikTok hash it into the signature, so it is the
  * input the decoder most needs there, and "the UA I am sending is not the UA I
  * signed with" is the most common way a reproduced request fails while looking
- * correct. Bilibili's WBI signs the query alone and never sees it.
+ * correct.
  */
 function userAgentOf(headers: Record<string, string>): string | null {
   for (const [name, value] of Object.entries(headers)) {
@@ -744,8 +741,7 @@ export default function Playground() {
     [endpointId],
   )
 
-  /** The board decides the operation on `popular`; everywhere else it is fixed. */
-  const operation = endpoint.operationFor ? endpoint.operationFor(values) : endpoint.operation
+  const operation = endpoint.operation
   const healthEndpointName = operation
     ? endpoint.platformScoped
       ? `${platform}.${operation}`
@@ -769,8 +765,8 @@ export default function Playground() {
   // changed after the request preview was built from it: it then refused to
   // compile the page, and reported `send` as running during render.
   const { served: servedHere, sessionBound } = useMemo(
-    () => supportOf(endpoint, platform, capabilities.data, operation),
-    [endpoint, platform, capabilities.data, operation],
+    () => supportOf(endpoint, platform, capabilities.data),
+    [endpoint, platform, capabilities.data],
   )
   const platformLabel = (name: Platform): string =>
     t(`platform.name.${name}`, { defaultValue: name })
@@ -1278,8 +1274,9 @@ export default function Playground() {
           <h2 className={styles.paneHeading}>{t('playground.catalogTitle')}</h2>
           <ul className={styles.endpointList}>
             {CATALOG.map((entry) => {
-              // Greyed, not hidden: a reader looking for Bilibili likes should
-              // find the row and the reason, not wonder whether they missed it.
+              // Greyed, not hidden: a reader looking for TikTok's trending
+              // board should find the row and the reason, not wonder whether
+              // they missed it.
               const unserved = supportOf(entry, platform, capabilities.data).served === false
               return (
                 <li key={entry.id}>

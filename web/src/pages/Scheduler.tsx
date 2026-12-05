@@ -105,9 +105,9 @@ interface PlatformCensus {
 /**
  * Per platform, with reserved identities taken out of "schedulable".
  *
- * It used to add `active` up across all three platforms and call the sum
+ * It used to add `active` up across every platform and call the sum
  * "schedulable right now". Neither half held: a Douyin request cannot be
- * served by a Bilibili identity, and an identity kept for the requests that
+ * served by a TikTok identity, and an identity kept for the requests that
  * name it (issue 789) is active without being anything rotation will hand out.
  */
 function census(status: SystemStatusLike | undefined): PlatformCensus[] {

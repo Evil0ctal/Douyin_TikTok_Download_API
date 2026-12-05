@@ -17,8 +17,8 @@ import (
 )
 
 // cuttingMirror serves payload with its full length declared, and drops the
-// connection after cut bytes on the first `cuts` requests - what Bilibili's
-// Akamai edge did with an object it had not cached yet. Range requests are
+// connection after cut bytes on the first `cuts` requests - what an Akamai
+// edge did with an object it had not cached yet. Range requests are
 // answered as a well-behaved CDN would, unless changed is set, in which case
 // the object is "replaced" and the If-Range no longer matches.
 type cuttingMirror struct {

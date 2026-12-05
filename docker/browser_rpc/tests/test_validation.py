@@ -20,7 +20,7 @@ class TestParsePlatform:
 
     def test_rejects_unknown(self) -> None:
         with pytest.raises(InvalidRequest) as excinfo:
-            parse_platform("bilibili")
+            parse_platform("myspace")
         # The message lists what is known: the caller is another service, and a
         # bare "invalid" makes for a long afternoon.
         assert "douyin" in str(excinfo.value)

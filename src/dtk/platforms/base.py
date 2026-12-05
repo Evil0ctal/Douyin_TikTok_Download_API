@@ -43,7 +43,6 @@ from dtk.models import (
     Collection,
     Comment,
     Content,
-    ContentPart,
     Hashtag,
     LiveRoom,
     LiveStatus,
@@ -340,10 +339,9 @@ class EndpointSpec:
     empty_body_is_normal: bool = False
     #: A top-level key whose null, in an answer that otherwise succeeded, means
     #: the thing the request names does not exist. Measured per endpoint, never
-    #: assumed per platform: Bilibili's folder contents answer a folder that
-    #: does not exist with ``{"code": 0, "data": null}``, which read as an
-    #: empty folder, while its folder list answers an author with no folders
-    #: in the same shape - and there an empty page is the right answer.
+    #: assumed per platform: Douyin answers a sound that does not exist with
+    #: ``status_code: 0`` and ``music_info: null``, which read as a payload with
+    #: a field missing - a schema change - instead of as not found.
     absent_when_null: str | None = None
     #: What a guest identity loses on the first page. See :class:`LoginNeed`.
     login: LoginNeed = LoginNeed.NONE
@@ -422,35 +420,6 @@ class EndpointSpec:
             headers={"Content-Type": FORM_CONTENT_TYPE, **headers},
             body=urlencode(fields).encode(),
         )
-
-
-#: Folds a follow-up answer into the answer that asked for it. Pure, like a
-#: parser: two payloads in, one out.
-Merge = Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]
-
-
-@dataclass(frozen=True, slots=True)
-class FollowUp:
-    """A second request an answer needs before it can be parsed.
-
-    Bilibili's video detail has no playable file in it; the page asks
-    ``playurl`` for one with the part id the detail just returned. The adapter
-    says so by returning one of these, and the fetch layer makes the call -
-    scheduled, signed and logged like any other - and hands the parser the
-    merged payload. The platform package still performs no IO; it only
-    describes the call and how to combine the answers.
-    """
-
-    endpoint: str
-    #: Builder keywords, as for :meth:`PlatformAdapter.build_request`.
-    params: Mapping[str, Any]
-    merge: Merge
-    #: Whether the first answer means anything without this one. A video's
-    #: detail does - title, author and counts are real without the stream -
-    #: so by default a failed follow-up leaves the first answer to be parsed.
-    #: The weekly selection's index does not: it is a list of issue numbers,
-    #: and parsed on its own it would read as an issue with no videos in it.
-    required: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -547,21 +516,6 @@ class PlatformAdapter(Protocol):
         """The device id stated in :meth:`device_id_page`'s HTML, or ``None``."""
         ...
 
-    def follow_up(
-        self,
-        endpoint: str,
-        payload: Mapping[str, Any],
-        params: Mapping[str, Any] | None = None,
-    ) -> FollowUp | None:
-        """A second call this answer needs before parsing, or ``None``.
-
-        Most answers are complete; see :class:`FollowUp` for the ones that are
-        not. ``params`` are the builder keywords the first call was made with,
-        for a follow-up that depends on what was asked as well as on what came
-        back - which part of a video, which issue of a list.
-        """
-        ...
-
     def parse_content(self, payload: Mapping[str, Any], *, fetched_at: datetime) -> Content: ...
 
     def parse_author(self, payload: Mapping[str, Any]) -> Author: ...
@@ -577,12 +531,8 @@ class PlatformAdapter(Protocol):
     def parse_collection_detail(self, payload: Mapping[str, Any]) -> Collection: ...
 
     def parse_collection_posts(
-        self, payload: Mapping[str, Any], *, fetched_at: datetime, cursor: str | None = None
-    ) -> Page[Content]:
-        """``cursor`` is the one this page was asked for. Douyin and TikTok
-        hand the next one back and ignore it; Bilibili's folder answer says only
-        whether there is more, so the next page is computed from it."""
-        ...
+        self, payload: Mapping[str, Any], *, fetched_at: datetime
+    ) -> Page[Content]: ...
 
     def parse_comments(
         self, payload: Mapping[str, Any], *, content_id: str | None = None
@@ -596,27 +546,11 @@ class PlatformAdapter(Protocol):
         parent_id: str | None = None,
     ) -> Page[Comment]: ...
 
-    def parse_content_parts(self, payload: Mapping[str, Any]) -> Page[ContentPart]: ...
-
-    def parse_popular(
-        self,
-        payload: Mapping[str, Any],
-        *,
-        board: str,
-        fetched_at: datetime,
-        cursor: str | None = None,
-    ) -> Page[Content]:
-        """A site-curated list of posts. ``board`` is the capability that asked -
-        ``popular``, ``popular_weekly``, ``popular_precious`` or ``ranking`` -
-        and ``cursor`` the page it asked for, which a numbered list needs to
-        say what comes next."""
-        ...
-
     def parse_related_posts(
         self, payload: Mapping[str, Any], *, fetched_at: datetime
     ) -> Page[Content]:
-        """The posts a platform recommends beside one, as one batch: none of
-        the three pages them in a way a caller could follow."""
+        """The posts a platform recommends beside one, as one batch: neither
+        platform pages them in a way a caller could follow."""
         ...
 
     def parse_music_detail(self, payload: Mapping[str, Any]) -> MusicDetail: ...
@@ -668,20 +602,13 @@ class PlatformAdapter(Protocol):
 
     def parse_trending(self, payload: Mapping[str, Any]) -> Page[TrendingTopic]: ...
 
-    def parse_mix_posts(self, payload: Mapping[str, Any], *, fetched_at: datetime) -> Page[Content]:
-        """The posts in one mix. Douyin's and TikTok's answer in the author post
-        list's own envelope; Bilibili's season answer is a folder's."""
-        ...
-
 
 __all__ = [
     "FORM_CONTENT_TYPE",
     "ClientProfile",
     "EndpointSpec",
     "EndpointTable",
-    "FollowUp",
     "HttpMethod",
-    "Merge",
     "ParamBuilder",
     "PlatformAdapter",
     "RequestSpec",

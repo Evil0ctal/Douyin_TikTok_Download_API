@@ -93,10 +93,10 @@ const METHOD_TONE: Record<string, string> = {
  * The platforms a route answers for.
  *
  * A `{platform}` route serves every platform the build supports, including
- * ones added after somebody opened it: an endpoint opened before 5.1.6 began
- * spending a Bilibili pool the day Bilibili shipped, and nothing on this page
- * said so. A literal platform segment covers only that one; anything else is
- * not addressed to a platform at all.
+ * ones added after somebody opened it: an open endpoint starts spending a new
+ * platform's pool the day that platform ships, and nothing on this page said
+ * so. A literal platform segment covers only that one; anything else is not
+ * addressed to a platform at all.
  */
 function platformsOf(path: string): readonly Platform[] {
   if (path.includes('{platform}')) return PLATFORMS

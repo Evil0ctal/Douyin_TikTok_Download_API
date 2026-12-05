@@ -178,12 +178,6 @@ export interface PoolPlatform {
   target_inherited: boolean
   /** False when `min_size` is 0: no automatic minting, no level alerts. */
   auto: boolean
-  /**
-   * Whether this platform can be minted here at all. Bilibili guests are plain
-   * HTTP, so they can be where the others need the browser container. Absent
-   * from an API older than that, where the top-level `can_mint` decided.
-   */
-  can_mint?: boolean
   /** Absent from an API older than the login coverage. */
   logins?: LoginCoverage
   /** Endpoints that answer IDENTITY_LOGIN_REQUIRED with no login in rotation. */

@@ -630,12 +630,6 @@ class TaskWorker:
             return params
 
         definition = registry.definition_for(endpoint)
-        if definition.platform not in registry.HANDLE_PLATFORMS:
-            # Bilibili has no handles: a number there is the author's id, and
-            # looking it up as a handle asked its profile for a parameter it
-            # does not have - every Bilibili author call failed here, found by
-            # the end-to-end run rather than by a unit test.
-            return params
         if registry.UNIQUE_ID in definition.accepts:
             # The endpoint takes the handle as it stands; `_route_handle` will
             # put it in the right slot and no lookup is needed.
@@ -769,11 +763,7 @@ class TaskWorker:
             # database out of whatever strangers happened to paste.
             if parsed and not run.is_demo:
                 await self._record_snapshots(session, parsed[-1], config)
-                # A detail read for a later part carries that part's file.
-                # Archived, it would replace the first part's, and the next
-                # download of the post would store this part under its name.
-                if not _names_a_later_part(params):
-                    await self._archive(session, parsed[-1], config)
+                await self._archive(session, parsed[-1], config)
 
         return _result_payload(
             call.definition.name, call.platform, result, pinned=ctx.identity_id is not None
@@ -818,11 +808,6 @@ class TaskWorker:
             return
         if written:
             log.debug("worker.archived", contents=written)
-
-
-def _names_a_later_part(params: Mapping[str, Any]) -> bool:
-    part = params.get(registry.PART)
-    return part is not None and str(part).strip().isdigit() and int(str(part).strip()) > 1
 
 
 def _snapshot_targets(parsed: Any) -> tuple[Any, ...]:

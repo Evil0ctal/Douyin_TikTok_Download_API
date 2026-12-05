@@ -20,7 +20,6 @@ from dtk.models import (
     Collection,
     Comment,
     Content,
-    ContentPart,
     Hashtag,
     LiveRoom,
     LiveStatus,
@@ -33,7 +32,6 @@ from dtk.models import (
 from dtk.platforms.base import (
     ClientProfile,
     EndpointTable,
-    FollowUp,
     PlatformAdapter,
     ProfileSource,
     RequestSpec,
@@ -66,15 +64,6 @@ class DouyinAdapter:
         return None
 
     def read_device_id(self, page: str) -> str | None:
-        return None
-
-    def follow_up(
-        self,
-        endpoint: str,
-        payload: Mapping[str, Any],
-        params: Mapping[str, Any] | None = None,
-    ) -> FollowUp | None:
-        """Every answer here is complete as it comes."""
         return None
 
     def parse_content(self, payload: Mapping[str, Any], *, fetched_at: datetime) -> Content:
@@ -126,7 +115,7 @@ class DouyinAdapter:
         )
 
     def parse_collection_posts(
-        self, payload: Mapping[str, Any], *, fetched_at: datetime, cursor: str | None = None
+        self, payload: Mapping[str, Any], *, fetched_at: datetime
     ) -> Page[Content]:
         return parser.parse_collection_posts(payload, fetched_at=fetched_at)
 
@@ -148,27 +137,6 @@ class DouyinAdapter:
         self, payload: Mapping[str, Any], *, content_id: str | None = None
     ) -> list[Comment]:
         return parser.parse_reply_previews(payload, content_id=content_id)
-
-    def parse_content_parts(self, payload: Mapping[str, Any]) -> Page[ContentPart]:
-        """Douyin has no videos in parts, so no part list is registered."""
-        raise UnsupportedContent(
-            "Douyin videos are not uploaded in parts",
-            details={"platform": self.platform.value, "capability": "content_parts"},
-        )
-
-    def parse_popular(
-        self,
-        payload: Mapping[str, Any],
-        *,
-        board: str,
-        fetched_at: datetime,
-        cursor: str | None = None,
-    ) -> Page[Content]:
-        """No site-curated list is registered for Douyin; Bilibili's are."""
-        raise UnsupportedContent(
-            "Douyin has no popular list here",
-            details={"platform": self.platform.value, "capability": board},
-        )
 
     def parse_related_posts(
         self, payload: Mapping[str, Any], *, fetched_at: datetime
@@ -228,9 +196,6 @@ class DouyinAdapter:
 
     def parse_author_mixes(self, payload: Mapping[str, Any]) -> Page[Mix]:
         return parser.parse_author_mixes(payload)
-
-    def parse_mix_posts(self, payload: Mapping[str, Any], *, fetched_at: datetime) -> Page[Content]:
-        return parser.parse_author_posts(payload, fetched_at=fetched_at)
 
     def parse_live_room(
         self, payload: Mapping[str, Any], *, room_id: str | None = None

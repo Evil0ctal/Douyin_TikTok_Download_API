@@ -15,7 +15,6 @@ import { PLATFORMS, SCOPES, type Platform, type Scope } from '@/lib/types'
 export const SCOPE_COPY: Record<Scope, string> = {
   'douyin:read': 'douyinRead',
   'tiktok:read': 'tiktokRead',
-  'bilibili:read': 'bilibiliRead',
   'identity:manage': 'identityManage',
   'archive:read': 'archiveRead',
   'archive:export': 'archiveExport',
@@ -51,18 +50,6 @@ const PRESETS: ReadonlyArray<{ id: string; scopes: readonly Scope[] }> = [
   { id: 'platformReads', scopes: PLATFORM_READ_SCOPES },
   { id: 'readOnly', scopes: READ_ONLY_SCOPES },
 ]
-
-/**
- * Whether a key reads a platform but not Bilibili.
- *
- * Keys keep the scopes they were minted with, so every key from before 5.1.6
- * reads Douyin and TikTok and is refused on Bilibili until somebody adds the
- * scope. `admin` is excluded because it already reaches everything.
- */
-export function lacksBilibili(scopes: readonly Scope[]): boolean {
-  if (scopes.includes('admin') || scopes.includes('bilibili:read')) return false
-  return scopes.some((scope) => PLATFORM_READ_SCOPES.includes(scope))
-}
 
 export function sameScopes(a: readonly Scope[], b: readonly Scope[]): boolean {
   return a.length === b.length && a.every((scope) => b.includes(scope))

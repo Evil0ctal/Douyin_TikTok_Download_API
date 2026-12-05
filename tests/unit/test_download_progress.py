@@ -1,9 +1,9 @@
 """How an in-flight download is reported to the listing.
 
 The numbers come from the downloader sidecar while a job runs. The case that
-prompted all of this: a 101 MB Bilibili video took a minute and a half, and the
-page showed the cover's 366 KB the whole time, because the bytes were read from
-a total the sidecar writes only when the job settles.
+prompted all of this: a 101 MB video took a minute and a half, and the page
+showed the cover's 366 KB the whole time, because the bytes were read from a
+total the sidecar writes only when the job settles.
 """
 
 from __future__ import annotations

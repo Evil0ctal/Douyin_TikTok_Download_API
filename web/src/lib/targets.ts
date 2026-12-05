@@ -25,16 +25,7 @@ import type { Platform } from './types'
  */
 export const SEC_UID = /^MS4wLjABAAAA[\w-]+$/
 
-/**
- * A bare Bilibili video id: `BV1` and nine base-58 characters, or an av number.
- *
- * Either one names its platform by its shape, which a run of digits does not.
- * The box used to send anything that was not digits to the link parser, which
- * has no link to parse in `BV1xx411c7mD` and called it unrecognised - while
- * the API it would have gone to takes both spellings as a content id.
- */
-export const BVID = /^BV1[1-9A-HJ-NP-Za-km-z]{9}$/
-export const AVID = /^av\d{1,16}$/i
+/** A bare numeric id. Digits name no platform, so the menu beside the box decides. */
 export const DIGITS = /^\d+$/
 
 export interface ParsedLink {

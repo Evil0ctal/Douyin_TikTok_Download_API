@@ -27,7 +27,7 @@ import { POLL } from '@/lib/query'
 import { atLeast } from '@/lib/roles'
 import { SCOPES, type ApiKeySummary, type Scope } from '@/lib/types'
 
-import { SCOPE_COPY, ScopePicker, lacksBilibili, sameScopes } from './apiKeyScopes'
+import { SCOPE_COPY, ScopePicker, sameScopes } from './apiKeyScopes'
 
 /**
  * API keys.
@@ -285,14 +285,6 @@ export default function ApiKeys() {
     update.mutate({ row: editing.row, body, message: t('apiKeys.editedToast', { name }) })
   }
 
-  const addBilibili = (row: ApiKeyRow): void => {
-    update.mutate({
-      row,
-      body: { scopes: [...row.scopes, 'bilibili:read'] },
-      message: t('apiKeys.bilibiliAddedToast', { name: row.name }),
-    })
-  }
-
   const errorText = (error: DraftError | undefined): string | undefined =>
     error ? t(error.key, error.args) : undefined
 
@@ -306,10 +298,6 @@ export default function ApiKeys() {
    * the honest answer to "expired as of when": as of when this list was read.
    */
   const asOf = keys.dataUpdatedAt
-
-  /** Live, editable and missing Bilibili: the rows the upgrade note is about. */
-  const needsBilibili = (row: ApiKeyRow): boolean =>
-    keyStatus(row, asOf) === 'active' && !isDemoKey(row) && lacksBilibili(row.scopes)
 
   const ownerOf = (row: ApiKeyRow): string => {
     if (row.user_id && row.user_id === me) return t('apiKeys.owner.you')
@@ -383,27 +371,6 @@ export default function ApiKeys() {
               </span>
             ))
           )}
-          {needsBilibili(row) ? (
-            canManage ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                title={t('apiKeys.bilibiliGapHint')}
-                loading={update.isPending && update.variables?.row.id === row.id}
-                disabled={update.isPending}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  addBilibili(row)
-                }}
-              >
-                {t('apiKeys.addBilibili')}
-              </Button>
-            ) : (
-              <span className="u-xs" style={{ color: 'var(--caution)' }} title={t('apiKeys.bilibiliGapHint')}>
-                {t('apiKeys.bilibiliGap')}
-              </span>
-            )
-          ) : null}
         </span>
       ),
     },
@@ -523,7 +490,6 @@ export default function ApiKeys() {
     () => (all ?? []).filter((row) => keyStatus(row, asOf) === 'active').length,
     [all, asOf],
   )
-  const bilibiliGaps = (all ?? []).filter(needsBilibili).length
 
   /** Selected keys that are still worth revoking; a revoked one is a no-op. */
   const revocable = useMemo(
@@ -603,14 +569,6 @@ export default function ApiKeys() {
             <span>{t('apiKeys.demoNote')}</span>
             <span className="u-xs u-muted">{t('apiKeys.demoWhy')}</span>
           </div>
-        </Banner>
-      ) : null}
-
-      {bilibiliGaps > 0 ? (
-        <Banner tone="caution" icon={<AlertIcon size={14} />}>
-          {canManage
-            ? t('apiKeys.bilibiliGapBanner', { count: bilibiliGaps })
-            : t('apiKeys.bilibiliGapBannerReadOnly', { count: bilibiliGaps })}
         </Banner>
       ) : null}
 

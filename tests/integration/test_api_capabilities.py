@@ -85,4 +85,4 @@ async def test_the_narrowest_key_reads_it(api_app: Any) -> None:
     async with anonymous_client(api_app) as http:
         response = await http.get(PATH, headers={"Authorization": f"Bearer {key}"})
     assert response.status_code == 200, response.text
-    assert Platform.BILIBILI.value in envelope(response)["data"]
+    assert Platform.TIKTOK.value in envelope(response)["data"]

@@ -165,23 +165,6 @@ class Author(_Base):
     raw: dict | None = None
 
 
-class ContentPart(_Base):
-    """One part of a video uploaded in several, as Bilibili allows.
-
-    A post is still one post: its id, title and statistics are the whole
-    upload's. A part is what a player plays and a download stores, and it is
-    addressed by its 1-based position, which is what the site's own ``?p=``
-    links count. ``cid`` is Bilibili's id for it and is what ``playurl`` takes.
-    """
-
-    part: int
-    cid: str
-    title: str
-    duration_ms: int | None = None
-    width: int | None = None
-    height: int | None = None
-
-
 class Content(_Base):
     platform: Platform
     content_id: str
@@ -203,10 +186,6 @@ class Content(_Base):
     #: Hashtags without the leading '#'.
     tags: list[str] = Field(default_factory=list)
     location: str | None = None
-    #: The parts of a video uploaded in several, in order. Bilibili only, where
-    #: a single-part video lists its one part; empty on the other platforms,
-    #: which have no such thing.
-    parts: list[ContentPart] = Field(default_factory=list)
 
     fetched_at: datetime
     raw: dict | None = None
@@ -261,10 +240,10 @@ class Collection(_Base):
 class Mix(_Base):
     """An author's own series: posts they put in order and published as one.
 
-    Douyin calls it a mix, TikTok a playlist and Bilibili a season - the same
-    Chinese word on both Chinese sites. Not a :class:`Collection`, which is a viewer filing
-    away other people's posts; the difference is whose posts they are, and it
-    decides which endpoint the id goes to - ``mix_id`` to ``/mix/posts``.
+    Douyin calls it a mix and TikTok a playlist. Not a :class:`Collection`,
+    which is a viewer filing away other people's posts; the difference is whose
+    posts they are, and it decides which endpoint the id goes to - ``mix_id``
+    to ``/mix/posts``.
     """
 
     platform: Platform
@@ -317,8 +296,7 @@ class LiveStream(_Base):
     #: ``flv`` or ``hls``, as the platform delivers it.
     format: str
     #: The platform's own name for the quality - Douyin's ``FULL_HD1``,
-    #: TikTok's ``origin``, Bilibili's ``qn`` number - since the ladders do not
-    #: line up between them.
+    #: TikTok's ``origin`` - since the ladders do not line up between them.
     quality: str | None = None
 
 
@@ -327,22 +305,19 @@ class LiveRoom(_Base):
 
     platform: Platform
     #: What ``/live`` takes to ask about this room again: Douyin's ``web_rid``
-    #: (the number in a live.douyin.com link), the @handle on TikTok, and
-    #: Bilibili's room number.
+    #: (the number in a live.douyin.com link) and the @handle on TikTok.
     room_id: str
     #: The platform's own id for the broadcast on air, while there is one:
     #: Douyin's and TikTok's ``room_id``, a new one each time the room goes
     #: live. It is what an app's share link carries, what ``/live?live_id=``
     #: and the other live reads take, and why it is not ``room_id`` above -
-    #: that one outlives the broadcast. Bilibili numbers a room once, so has
-    #: none.
+    #: that one outlives the broadcast.
     live_id: str | None = None
     is_live: bool
     title: str | None = None
     cover: Image | None = None
     web_url: str | None = None
-    #: The count the platform prints beside the room. Douyin and TikTok count
-    #: who is in the room now; Bilibili counts who has watched this broadcast.
+    #: The count the platform prints beside the room: who is in it now.
     viewer_count: int | None = None
     like_count: int | None = None
     started_at: datetime | None = None
@@ -445,7 +420,6 @@ __all__ = [
     "Collection",
     "Comment",
     "Content",
-    "ContentPart",
     "ContentStats",
     "Hashtag",
     "Image",
