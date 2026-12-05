@@ -1,6 +1,6 @@
 # Douyin_TikTok_Download_API
 
-> A self-hosted data API for Douyin (抖音), TikTok and Bilibili (B 站). One
+> A self-hosted data API for Douyin (抖音) and TikTok. One
 > `docker compose up` gives you a REST API, an MCP server and a web console,
 > backed by an identity pool (cookies + proxies + fingerprints) that mints,
 > tests, cools and retires its own identities. Open source (Apache-2.0), free,
@@ -9,25 +9,18 @@
 
 Built with Python 3.12, FastAPI, PostgreSQL + TimescaleDB and Redis; the console
 is React. It fetches posts, authors, comments and mixes from Douyin and
-TikTok, and videos (part by part for one uploaded in several), uploaders,
-comments, public folders, seasons and the site's popular boards from
-Bilibili. Beside a post it reads the related posts on all three, sounds and
-hashtags on Douyin and TikTok, live rooms with their pull URLs on all three
-(also by a broadcast's own id or a Douyin app share link), whether up to 100
-Douyin or TikTok rooms are on air in one call, a Douyin room's audience
-ranking,
-trending boards on Douyin and Bilibili, and keyword search for posts and
-accounts on TikTok and Bilibili. It
-downloads video and image albums using the watermark-free stream the platform
-already publishes (it selects that stream, it does not strip a watermark) — a
-Bilibili video is one progressive MP4 — and archives what it collects so a post
-deleted upstream is still readable locally.
+TikTok, and TikTok's public folders. Beside a post it reads the related posts,
+sounds and hashtags, live rooms with their pull URLs (also by a broadcast's own
+id or a Douyin app share link), whether up to 100 rooms are on air in one call,
+a Douyin room's audience ranking, Douyin's trending boards, and keyword search
+for posts and accounts on TikTok. It downloads video and image albums using the
+watermark-free stream the platform already publishes (it selects that stream,
+it does not strip a watermark), and archives what it collects so a post deleted
+upstream is still readable locally.
 
-Signing is native Python — `a_bogus`, `X-Bogus`, the TikTok signatures and
-Bilibili's WBI are implemented in-process rather than driven through a browser —
-with a headless browser kept as a fallback and as a drift detector for Douyin
-and TikTok; it never signs Bilibili. Bilibili guest identities are minted over
-plain HTTP, so a Bilibili pool needs no browser container.
+Signing is native Python — `a_bogus`, `X-Bogus` and the TikTok signatures are
+implemented in-process rather than driven through a browser — with a headless
+browser kept as a fallback and as a drift detector.
 
 This file follows the llmstxt.org convention. Every page below exists in English
 and Simplified Chinese and the two say the same thing.
@@ -55,7 +48,7 @@ and Simplified Chinese and the two say the same thing.
 
 ## Call it
 
-- [REST API guide](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/en/11-api.md): Authentication, the uniform response envelope, the asynchronous task model, paging, the errors a client has to handle, and Bilibili's ids and the endpoints it serves. 116 operations; the generated reference is at `/swagger`, `/redoc` and `/openapi.json`.
+- [REST API guide](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/en/11-api.md): Authentication, the uniform response envelope, the asynchronous task model, paging, and the errors a client has to handle. 114 operations; the generated reference is at `/swagger`, `/redoc` and `/openapi.json`.
 - [MCP and AI agents](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/en/12-mcp.md): Pointing Claude Code, Claude Desktop, Codex CLI or any MCP client at your own instance, and what the ten tools return. MCP runs inside the API process and shares its service layer.
 - [Users and API keys](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/en/09-users-and-api-keys.md): Roles, scopes, per-key rate limits, and what to hand a script.
 - [CLI reference](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/en/13-cli.md): The `dtk` command — the same service layer from a terminal.
@@ -69,16 +62,16 @@ and Simplified Chinese and the two say the same thing.
 ## When it breaks
 
 - [Troubleshooting](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/en/14-troubleshooting.md): Symptoms, what causes them and what to do.
-- [FAQ and glossary](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/en/17-faq.md): Is it legal, can it be used commercially, does it need cookies, will an account be banned, are proxies needed, can it download without a watermark, does it support Bilibili or Xiaohongshu, how much disk, does it work outside China, does it phone home.
+- [FAQ and glossary](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/en/17-faq.md): Is it legal, can it be used commercially, does it need cookies, will an account be banned, are proxies needed, can it download without a watermark, does it support Xiaohongshu, Kuaishou or Weibo, how much disk, does it work outside China, does it phone home.
 
 ## 简体中文文档
 
 - [文档首页](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/README.zh-CN.md): 全部 18 页，按你要做的事分组。
 - [快速开始](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/zh/01-quickstart.md): 在一台机器上把整套跑起来，建管理员账号，解析第一条链接。
 - [安装与部署](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/zh/02-installation.md): compose 逐个服务讲解、全部 `DTK_*` 变量、反向代理、升级、不用 Docker 的装法，以及中国大陆的换源准备。
-- [REST API 指南](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/zh/11-api.md): 认证、统一信封、异步任务模型、翻页与错误处理，以及 B 站的 id 和它支持的接口。
+- [REST API 指南](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/zh/11-api.md): 认证、统一信封、异步任务模型、翻页与错误处理。
 - [MCP 与 AI agent](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/zh/12-mcp.md): 把 MCP 客户端接到自己的实例上，十个工具分别返回什么。
-- [常见问题与术语表](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/zh/17-faq.md): 合不合法、能不能商用、要不要 cookie、会不会封号、要不要代理、能不能无水印下载、支不支持 B 站和小红书、占多少磁盘、在国外能不能用、会不会回传数据。
+- [常见问题与术语表](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/zh/17-faq.md): 合不合法、能不能商用、要不要 cookie、会不会封号、要不要代理、能不能无水印下载、支不支持小红书、快手或微博、占多少磁盘、在国外能不能用、会不会回传数据。
 
 ## Optional
 

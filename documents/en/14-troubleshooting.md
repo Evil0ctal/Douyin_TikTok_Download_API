@@ -1,8 +1,8 @@
 # Troubleshooting
 
 > **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)** —
-> a self-hosted Douyin, TikTok and Bilibili data API: REST, MCP and a web
-> console, with an identity pool that maintains itself.
+> a self-hosted Douyin and TikTok data API: REST, MCP and a web console,
+> with an identity pool that maintains itself.
 > [All docs](../README.md) · [中文](../zh/14-troubleshooting.md)
 
 Find your symptom, confirm the cause with one command or one console page, and apply the fix. This page also carries the complete list of error codes this instance can return, with what each one means and whether retrying it can ever help.
@@ -30,7 +30,7 @@ The two run the same code. The difference is where: the console submits a backgr
 | # | Step | What it proves |
 |---|---|---|
 | 1 | `components` | This process can reach PostgreSQL, Redis and browser-rpc, and the downloader and the transcriber where they are configured. Postgres and Redis failing is a `fail`; browser-rpc, or a configured sidecar, failing is only a `warn`, because they are optional |
-| 2 | `egress` | This machine can reach `https://www.douyin.com/`, `https://www.tiktok.com/` and `https://www.bilibili.com/` **directly**, with no proxy. Separates "no internet" from "bad proxy" |
+| 2 | `egress` | This machine can reach `https://www.douyin.com/` and `https://www.tiktok.com/` **directly**, with no proxy. Separates "no internet" from "bad proxy" |
 | 3 | `proxies` | Each configured proxy carries traffic, and where it comes out (exit IP, country). At most 20 proxies are probed |
 | 4 | `pool` | How many identities are `active`, and when the last successful request was |
 | 5 | `signing` | The in-process signing algorithms produce the same signature a real browser does, per platform the browser signs — Douyin and TikTok. Skipped when browser-rpc is not configured — there is nothing to compare against |
@@ -77,11 +77,7 @@ docker compose -p dtk -f docker/compose.yml exec api dtk diagnose \
 | A link is rejected as `INVALID_URL` | [INVALID_URL, and the eight reasons behind it](#invalid_url-and-the-eight-reasons-behind-it) |
 | `NOT_FOUND` for a post you can open in a browser | [NOT_FOUND on a post that exists](#not_found-on-a-post-that-exists) |
 | `UPSTREAM_RISK_CONTROL` | [UPSTREAM_RISK_CONTROL](#upstream_risk_control) |
-| HTTP 412 / `UPSTREAM_RISK_CONTROL` on a Bilibili uploader's video list | [HTTP 412 on a Bilibili uploader's video list](#http-412-on-a-bilibili-uploaders-video-list) |
 | An author's newest posts are missing, `IDENTITY_LOGIN_REQUIRED` on the next page | [An author's newest posts are missing, or the next page will not load](#an-authors-newest-posts-are-missing-or-the-next-page-will-not-load) |
-| A Bilibili video's comments stop at three, or a later page of comments or of replies answers `IDENTITY_LOGIN_REQUIRED` | [Bilibili comments stop after three](#bilibili-comments-stop-after-three) |
-| `sort=new` on Douyin or TikTok comments answers `INVALID_PARAM` | [`sort=new` answers `INVALID_PARAM` on Douyin or TikTok](#sortnew-answers-invalid_param-on-douyin-or-tiktok) |
-| `UPSTREAM_RISK_CONTROL` on Bilibili with code -352, -412, -509 or -799 | [Bilibili's refusal codes](#bilibilis-refusal-codes) |
 | An imported login is never used, while guests do all the work | [An imported login sits idle](#an-imported-login-sits-idle) |
 | `UPSTREAM_UNREACHABLE`, or a proxy was added and nothing changed | [UPSTREAM_UNREACHABLE, and a platform this server cannot reach](#upstream_unreachable-and-a-platform-this-server-cannot-reach) |
 | `SIGNING_FAILED`, or empty responses with no error | [Signature errors and the signing self-check](#signature-errors-and-the-signing-self-check) |
@@ -89,7 +85,7 @@ docker compose -p dtk -f docker/compose.yml exec api dtk diagnose \
 | Building the browser image hangs at `Downloading from https://cloakbrowser.dev/…` | [The build hangs downloading Chromium](#the-build-hangs-downloading-chromium) |
 | Downloads fail, or the files are not there | [Downloads fail or files are missing](#downloads-fail-or-files-are-missing) |
 | Fetching `media.video.url` directly answers `403` | [A media link answers 403 when fetched directly](#a-media-link-answers-403-when-fetched-directly) |
-| A download's progress counts files and never bytes, or a Bilibili download ends `partial` with an empty video | [Progress counts only files, or a Bilibili video lands empty](#progress-counts-only-files-or-a-bilibili-video-lands-empty) |
+| A download's progress counts files and never bytes | [Progress counts only files](#progress-counts-only-files) |
 | Collection stopped on its own; `CAPACITY_PAUSED` alert | [The disk is full](#the-disk-is-full) |
 | A proxy is marked unhealthy | [Proxies fail their probe](#proxies-fail-their-probe) |
 | An MCP client cannot connect to `/mcp` | [MCP client cannot connect](#mcp-client-cannot-connect) |
@@ -134,8 +130,8 @@ Read from `src/dtk/core/errors.py`. "Retryable" is what the code itself declares
 
 | Code | HTTP | Retryable | What it means |
 |---|---|---|---|
-| `INVALID_URL` | 400 | no | The URL was not recognized as a supported Douyin, TikTok or Bilibili link. `error.details.reason` says why — see [below](#invalid_url-and-the-eight-reasons-behind-it) |
-| `UNSUPPORTED_CONTENT` | 400 | no | The link or capability is real but this platform adapter does not serve it (for example Douyin follower lists without a signed-in identity, or an author's likes on Bilibili) |
+| `INVALID_URL` | 400 | no | The URL was not recognized as a supported Douyin or TikTok link. `error.details.reason` says why — see [below](#invalid_url-and-the-eight-reasons-behind-it) |
+| `UNSUPPORTED_CONTENT` | 400 | no | The link or capability is real but this platform adapter does not serve it (for example Douyin follower lists without a signed-in identity) |
 | `INVALID_PARAM` | 400 | no | A request parameter is invalid. `details.field` names it |
 | `UNAUTHENTICATED` | 401 | no | No credential, or one that was rejected |
 | `FORBIDDEN_SCOPE` | 403 | no | The credential is valid but lacks the scope or role this endpoint needs |
@@ -144,7 +140,7 @@ Read from `src/dtk/core/errors.py`. "Retryable" is what the code itself declares
 | `MEDIA_WITHHELD` | 403 | no | A TikTok Shop video: TikTok's web API gives out no media for it, to a guest or a signed-in account. Its details still parse; importing a login does not help |
 | `RATE_LIMITED` | 429 | yes | Abuse protection tripped. Also what a login lockout returns |
 | `IDENTITY_POOL_EXHAUSTED` | 503 | yes | No identity could be leased in time |
-| `IDENTITY_LOGIN_REQUIRED` | 503 | no | The request needs a logged-in identity and rotation has none - see below for [a Douyin author's posts](#an-authors-newest-posts-are-missing-or-the-next-page-will-not-load) and [Bilibili comments](#bilibili-comments-stop-after-three) |
+| `IDENTITY_LOGIN_REQUIRED` | 503 | no | The request needs a logged-in identity and rotation has none - see below for [a Douyin author's posts](#an-authors-newest-posts-are-missing-or-the-next-page-will-not-load) |
 | `ENDPOINT_CIRCUIT_OPEN` | 503 | yes | The endpoint is paused after failures across several identities |
 | `UPSTREAM_RISK_CONTROL` | 502 | yes | The platform refused this identity; it has been cooled |
 | `UPSTREAM_CHANGED` | 502 | no | The platform response no longer matches what the parser expects. `details.path` names the field |
@@ -401,7 +397,7 @@ The console's **Identities** page (`/identities`) shows the same with health, an
 
 | What you see | What to do |
 |---|---|
-| Zero identities at all | Mint some (Douyin and TikTok need browser-rpc; Bilibili guests are minted without it), or import a cookie jar from your own browser on `/identities` |
+| Zero identities at all | Mint some (minting needs browser-rpc), or import a cookie jar from your own browser on `/identities` |
 | Identities exist but all `cooling` | See [Identities go cooling immediately](#identities-go-cooling-immediately). They return on their own when the cooldown elapses |
 | Identities `degraded` | They hit the cooldown ceiling. One success clears the failure streak, but they rejoin only when the ceiling cooldown elapses. Reset one by hand from `/identities` if you know the cause is gone |
 | Identities `retired` | Retirement wipes the cookie jar and is not reversible. Mint or import replacements |
@@ -412,7 +408,7 @@ The console's **Identities** page (`/identities`) shows the same with health, an
 
 **One deliberate behaviour worth knowing:** when *every* live identity for a platform is failing, the filler holds the level rather than minting more. That is a platform-wide event, not a shortage, and adding five fresh visitors during an incident is the loudest signal this deployment could possibly send.
 
-**Short links have their own version of this.** Expanding `v.douyin.com/…` or `b23.tv/…` needs an egress, and it goes through a proxy like everything else. With no proxies configured at all it expands directly from this host. With proxies configured but all unhealthy, expansion raises `IDENTITY_POOL_EXHAUSTED` with `details.reason = no_healthy_egress` — falling back to the host address is the one answer that would leak something new.
+**Short links have their own version of this.** Expanding `v.douyin.com/…` or `vm.tiktok.com/…` needs an egress, and it goes through a proxy like everything else. With no proxies configured at all it expands directly from this host. With proxies configured but all unhealthy, expansion raises `IDENTITY_POOL_EXHAUSTED` with `details.reason = no_healthy_egress` — falling back to the host address is the one answer that would leak something new.
 
 ---
 
@@ -435,7 +431,7 @@ A business error — a deleted post, a private profile — changes nothing about
 | `body.empty` | HTTP 200 with no body at all | The plainest refusal there is |
 | `payload.withheld` | 200, intact envelope, the payload key present and empty | The envelope survived, the content was withheld |
 | `payload.bare_envelope` | 200 whose body is a status field and nothing else | A systematic refusal that used to look like a successful parse |
-| `envelope.risk_code` | Body-level status `10000`, or Bilibili's `-352`, `-412`, `-509`, `-799` | TikTok's verification envelope; Bilibili refusing the caller - see [Bilibili's refusal codes](#bilibilis-refusal-codes) |
+| `envelope.risk_code` | Body-level status `10000` | TikTok's verification envelope |
 
 **Fix, by cause.**
 
@@ -453,7 +449,7 @@ A business error — a deleted post, a private profile — changes nothing about
 
 **Symptom.** You imported a logged-in cookie, and on `/identities` its **Last used** stays at "Never", or far behind the guests', while the guests answer everything.
 
-**What it means.** Usually that it is working as designed: **guests first**, `pool.<platform>.guests_first`, on by default. An endpoint that gives a guest the same answer as a login is served by guests first, and reaches a login only when every guest is busy or out of quota - a guest is minted for nothing, a login is somebody's account. The endpoints that give a guest less still go to the login first: Douyin's author posts and author likes, Bilibili's comments, and every later page of those and of Bilibili's comment replies. On an instance that asks for none of those, an idle login is a login kept for the requests only it can answer.
+**What it means.** Usually that it is working as designed: **guests first**, `pool.<platform>.guests_first`, on by default. An endpoint that gives a guest the same answer as a login is served by guests first, and reaches a login only when every guest is busy or out of quota - a guest is minted for nothing, a login is somebody's account. The endpoints that give a guest less still go to the login first: Douyin's author posts and author likes, and every later page of those. On an instance that asks for none of those, an idle login is a login kept for the requests only it can answer.
 
 If one of those endpoints is being called and the login still sits idle, check in this order:
 
@@ -576,7 +572,7 @@ The two are answering different questions, and telling them apart takes one look
 
 **403 checklist.**
 
-- Scopes are `douyin:read`, `tiktok:read`, `bilibili:read`, `identity:manage`, `archive:read`, `archive:export`, `media:read`, `media:write`, `admin`. `error.details.required_scopes` names what the endpoint wanted, and `have_scopes` what you sent.
+- Scopes are `douyin:read`, `tiktok:read`, `identity:manage`, `archive:read`, `archive:export`, `media:read`, `media:write`, `admin`. `error.details.required_scopes` names what the endpoint wanted, and `have_scopes` what you sent.
 - **An admin-owned key is still bounded by its scopes.** This is on purpose: almost every key on a self-hosted instance belongs to the admin user, so an admin short-circuit would make `archive:export` — the one call that hands back a copy of the database — unenforceable in exactly the deployment it was written for.
 - A console *session* is bounded by the account's role instead, not by scopes.
 - A few things need both a scope and an operator role: `?explain=true`, pinning `?identity=` and `POST /api/v1/tools/identity` need `identity:manage` **and** operator, because each one hands over or acts as a cookie jar. Explain and pin requests are written to the audit trail.
@@ -591,7 +587,7 @@ The two are answering different questions, and telling them apart takes one look
 | `reason` | What happened | What to do |
 |---|---|---|
 | `no_url` | There was no URL in what you sent | Send a link, or share text containing one |
-| `host_not_allowed` | The host is not a Douyin, TikTok or Bilibili host | Check for a typo. Only `douyin.com`, `iesdouyin.com`, `amemv.com`, `tiktok.com`, `bilibili.com`, `b23.tv` and `bili2233.cn` (and their subdomains) are fetched. `bilibili.tv`, the international site, is a different service and is not supported. `javascript:`, `data:` and `file:` are rejected before any host check |
+| `host_not_allowed` | The host is not a Douyin or TikTok host | Check for a typo. Only `douyin.com`, `iesdouyin.com`, `amemv.com` and `tiktok.com` (and their subdomains) are fetched. `javascript:`, `data:` and `file:` are rejected before any host check |
 | `platform_mismatch` | One platform's link sent to another platform's route — a TikTok link to `/api/v1/douyin/...`, for example | Use `/api/v1/parse`, which routes by the link itself, or address the right platform |
 | `unknown_resource` | The host is right, the path points at nothing this instance fetches | A music page, a hashtag, a search results page. Send a post or a profile link |
 | `redirect_not_allowed` | The short link redirected off-platform | The chain left the allowlist. `security.url_allowlist` can admit one extra hop if you know the host and trust it |
@@ -653,7 +649,7 @@ docker compose -p dtk -f docker/compose.yml exec api dtk fetch --raw \
 
 - An HTTP status the platform uses to refuse a caller: **401, 403, 405, 412, 429, 444** (444 is nginx closing the connection with no response, which is what Douyin's edge does to a request it does not like).
 - A **challenge marker** in the first 4 KB of the body: `verify_center`, `verify_page`, `verifycenter`, `captcha`, `secsdk`, `byted_acrawler`, `slide_verify`, `tiktok-verify-page`. Scanned only when the body is *not* a clean success envelope — a video description containing the word "captcha" is not a captcha.
-- A body-level status of **10000** — TikTok's verification envelope — or one of Bilibili's refusal codes, **-352, -412, -509, -799**; see [below](#bilibilis-refusal-codes).
+- A body-level status of **10000** — TikTok's verification envelope.
 - **HTTP 200 with an empty body**, on an endpoint that has not declared its silence as meaningful.
 - **A payload key present and empty** (`aweme_detail`, `aweme_info`, `itemInfo`, `userInfo`, `user_info`, `user`) with nothing explaining it. An empty *list* is excluded on purpose: an empty `aweme_list` is the normal end of pagination, and treating it as risk control would cool an identity every time somebody reached the last page of a profile.
 - **A bare envelope**: HTTP 200 whose body is a status field, a message and tracing crumbs, and no payload at all. Douyin answers `author_posts` with a non-zero `max_cursor` exactly this way — 17 bytes — while the same request with `max_cursor=0` returns hundreds of kilobytes. It does so to a guest identity, and those pages now go only to logged-in ones; a logged-in identity that still gets it is being refused for real.
@@ -668,36 +664,6 @@ docker compose -p dtk -f docker/compose.yml exec api dtk fetch --raw \
 - Real challenge markers across the pool → you are asking too fast for the exits you have, or the exits are shared/flagged. Add proxies, add identities, or lower the endpoint pressure.
 - All of one proxy's identities → [Proxies fail their probe](#proxies-fail-their-probe).
 - `payload.bare_envelope` on `douyin.author_posts` → [An author's newest posts are missing, or the next page will not load](#an-authors-newest-posts-are-missing-or-the-next-page-will-not-load).
-- `http.risk_status` with HTTP 412 on `bilibili.author_posts` → the next subsection.
-- `envelope.risk_code` with a negative code on a Bilibili endpoint → [Bilibili's refusal codes](#bilibilis-refusal-codes).
-
-### HTTP 412 on a Bilibili uploader's video list
-
-**Symptom.** `/api/v1/bilibili/user/posts` answers `UPSTREAM_RISK_CONTROL`, and the Logs page shows the `bilibili.author_posts` rows with HTTP 412 and the rule `http.risk_status`.
-
-**What it means.** An uploader's video list is the endpoint Bilibili guards hardest. The request is already WBI-signed and carries the canvas/WebGL report (`dm_img_*`) the space page itself sends, and that does not help: a burst of requests from one egress gets HTTP 412 pages for a few minutes, whatever the headers say (measured). This instance reports that as `UPSTREAM_RISK_CONTROL` and cools the identity, which is the right reading — the address is being refused, and sending the next request from it would only prolong the refusal.
-
-**Fix.** Spread the requests out, and put Bilibili identities behind proxies so they do not all leave from one address. The endpoint already has the slowest token bucket of any Bilibili endpoint for this reason; what trips it is walking many uploaders in quick succession from a single exit, and what raises the ceiling is more identities behind more exits, not retrying sooner. More identities on the same exit do not help: the token bucket is kept per identity, and the refusal is per address.
-
-### Bilibili's refusal codes
-
-**Symptom.** A Bilibili request answers `UPSTREAM_RISK_CONTROL`, and its row on the Logs page carries the rule `envelope.risk_code` with one of these codes. The HTTP status is 200: Bilibili refuses in its JSON envelope, not in the status line.
-
-**What it means.** Bilibili says "no" to the caller with a negative `code`. These four are read as risk control and cool the identity that got them, like any other refusal - the cooldown multiplied by the endpoint's risk weight - and they count toward that endpoint's circuit breaker:
-
-| Code | Bilibili's meaning | Where it shows up |
-| --- | --- | --- |
-| `-352` | Risk check failed | An endpoint that wants the page's own browser report and did not get it. Measured 2026-10-18 on an uploader's space and 2026-10-19 on the top-100 ranking: without the `dm_img_*` canvas and WebGL summary the page sends, a guest is answered `-352`, signed or not. This instance sends that report on both, derived from the identity's operating system |
-| `-412` | Request intercepted | The JSON twin of the HTML 412 page in the previous subsection: the address is being refused |
-| `-509`, `-799` | Too many requests | Asking faster than Bilibili tolerates from one caller |
-
-Other negative codes are business errors and cost the identity nothing: `-404` and `-400` are content that is not there (`NOT_FOUND`), and `-101` is "not logged in" - what **Check the login** reads as a guest or a lapsed session.
-
-**Fix.**
-
-- `-509` / `-799`, or `-412`: the same as for the HTTP 412 above - spread the requests out and put Bilibili identities behind more than one exit. More identities on one address do not help.
-- `-352` on one identity, now and then: let it cool.
-- `-352` across the pool on one endpoint, every time: Bilibili has started checking something this instance does not send. Nothing about the identities will fix it; report it with a row's request id and `dtk fetch --raw` output for that endpoint.
 
 ---
 
@@ -719,47 +685,6 @@ If `details.cooling` is above zero you already have one and it is resting: wait,
 or open its drawer and **Check the login** - a lapsed session is refused like a
 guest. A logged-in account paged fast through many authors gets refused too;
 slow down, or add accounts.
-
-### Bilibili comments stop after three
-
-**Symptom.** `/api/v1/bilibili/video/comments` returns three comments, no next
-page, and `meta.guest_fallback: true`. Or the request for a later page answers
-`IDENTITY_LOGIN_REQUIRED` (503).
-
-**What it means.** Bilibili gives a guest the three hottest comments of a video
-and tells it that is the last page (measured). So the first page goes to a
-signed-in Bilibili identity when rotation has one, and falls back to a guest -
-marked `meta.guest_fallback` - when it has none; later pages go only to a
-signed-in identity, because a guest would be told there are none. `count` does
-not change this: Bilibili's comment endpoint takes no page size, so the value is
-accepted and ignored. Replies to one comment (`video/comments/replies`) stop
-the same way one page later: a guest is served the first page, up to 20 replies,
-and every later page empty, while page one says how many there are. So the
-first page of replies goes to anyone, and later pages only to a signed-in
-identity - with none in rotation, `IDENTITY_LOGIN_REQUIRED` at once rather than
-an empty page that reads as the end of the thread.
-
-**Fix.** Import a signed-in Bilibili jar - one that carries `SESSDATA` as well as
-`buvid3` - see [Bilibili identities](./06-identities-and-proxies.md#bilibili-identities).
-`SESSDATA` is the login itself, so treat the jar like a password. If you already
-have one and still get the guest's three, open its drawer and **Check the
-login**: Bilibili's own answer tells a live login from a lapsed one, and a lapsed
-one reports `signed_out`.
-
-### `sort=new` answers `INVALID_PARAM` on Douyin or TikTok
-
-**Symptom.** `GET /api/v1/douyin/video/comments?…&sort=new`, or the same on TikTok,
-answers `INVALID_PARAM` (400) with `details.field: "sort"` and `details.supported`
-naming `bilibili`.
-
-**What it means.** Neither platform's comment endpoint takes an order: each serves
-its comments ranked its own way, hottest first. `sort=hot` is accepted there,
-because that is what you get anyway; `sort=new` is refused by name, because sending
-nothing would hand back the hottest comments to a caller who asked for the newest,
-and nothing in the page would say so. MCP's `list_comments` refuses it the same way.
-
-**Fix.** Leave `sort` out, or send `hot`, on Douyin and TikTok. Only Bilibili orders
-comments both ways.
 
 ---
 
@@ -803,7 +728,7 @@ The second one is the expensive one: nothing about a 200 with an empty body says
 
 ### Confirm it with step 5 of the self-check
 
-Step 5 signs the same request twice — once with the native algorithm, once through browser-rpc — and compares. It covers Douyin and TikTok only: browser-rpc never signs Bilibili, so there is no second Bilibili signature to compare against.
+Step 5 signs the same request twice — once with the native algorithm, once through browser-rpc — and compares. It covers Douyin and TikTok.
 
 | Step 5 result | Meaning | What to do |
 |---|---|---|
@@ -841,21 +766,19 @@ Step 5 signs its reference anonymously, so these never reach the self-check. The
 
 ### Reproduce a signature by hand
 
-`POST /api/v1/tools/sign` computes the signature for a URL. For Douyin and TikTok it is pure arithmetic — nothing is fetched, no identity is spent — and the result depends only on what you send. A Bilibili URL gets Bilibili's WBI signature (`w_rid` + `wts`), which is computed from two public keys the site publishes, so for Bilibili the tool does fetch those keys, at most once an hour. `stages` breaks it down layer by layer, saying which layer contributed which parameter and whether it ran at all.
+`POST /api/v1/tools/sign` computes the signature for a URL. For Douyin and TikTok it is pure arithmetic — nothing is fetched, no identity is spent — and the result depends only on what you send. `stages` breaks it down layer by layer, saying which layer contributed which parameter and whether it ran at all.
 
 Three things must line up between signing and sending or the platform refuses the request whatever the signature says:
 
 - **The User-Agent.** Douyin and TikTok hash it into the signature. The response echoes the one used; send that exact string.
 - **The TLS fingerprint.** TikTok checks it agrees with the User-Agent, so a Chrome UA must travel over a Chrome TLS profile. Plain `curl` is refused whatever the signature says.
-- **A cookie jar.** A correct signature with no cookies still gets nothing: the platform answers a *session*. `POST /api/v1/tools/identity` mints one (browser-rpc for Douyin and TikTok; a Bilibili guest needs no browser). On Douyin the jar is also what `x-secsdk-web-signature` is computed over — without a visitor id, `headers` comes back empty and the sign-protected endpoints refuse the request naming `uifid`.
+- **A cookie jar.** A correct signature with no cookies still gets nothing: the platform answers a *session*. `POST /api/v1/tools/identity` mints one, through browser-rpc. On Douyin the jar is also what `x-secsdk-web-signature` is computed over — without a visitor id, `headers` comes back empty and the sign-protected endpoints refuse the request naming `uifid`.
 
 `POST /api/v1/tools/decode` reads a signature parameter back, which is how you check what a signature you were sent actually encodes. Both are on the console's **Building blocks** page (`/tools`); see [Playground and tools](./07-playground-and-tools.md).
 
 ### Which signer is actually carrying traffic
 
 `signing.mode` chooses: `native` (default, in-process, no browser in the request path), `rpc` (drive a real browser), `auto` (prefer rpc for endpoints the platform's own SDK signs, otherwise native). `signing.fallback_enabled` (default on) lets the other signer be tried when the preferred one fails — **turn it off to find out which signer is really carrying your traffic**, because a silent crossing is how a broken signer goes on looking healthy: its traffic moves to the other one and the success rate never dips.
-
-browser-rpc never signs Bilibili, whatever `signing.mode` says: WBI is always computed natively.
 
 The `signer` column on each `request_log` row records `native` or `browser` per request.
 
@@ -865,19 +788,16 @@ The `signer` column on each `request_log` row records `native` or `browser` per 
 
 **Symptom.** Step 1 of the self-check reports a `warn`: *postgres and redis are reachable; browser-rpc is not*. Or minting a Douyin or TikTok identity fails with `NOT_CONFIGURED`.
 
-**This is a supported deployment, not a degraded one.** browser-rpc is behind a compose profile and is the heaviest container in the stack — measured warm at 2.57 GiB resident and six cores' worth of Chromium. An instance that imports its Douyin and TikTok cookies by hand does not need it, and Bilibili never does: its guests are minted over plain HTTP and its signature is always computed natively.
+**This is a supported deployment, not a degraded one.** browser-rpc is behind a compose profile and is the heaviest container in the stack — measured warm at 2.57 GiB resident and six cores' worth of Chromium. An instance that imports its Douyin and TikTok cookies by hand does not need it.
 
 ### What still works without it
 
 | Works | Does not work |
 |---|---|
 | Every read endpoint, signed natively | Automatic minting of Douyin and TikTok identities |
-| Minting Bilibili guests, automatically and from `POST /api/v1/tools/identity` | `POST /api/v1/tools/identity` for Douyin and TikTok (answers `NOT_CONFIGURED`) |
 | Manually imported cookie jars | Step 5 of the self-check (skipped: nothing to compare against) |
 | The whole console, the API, MCP, the CLI | The browser signing fallback, when `signing.mode` is `rpc` or `auto` |
 | Readiness — an unreachable RPC never takes the instance out of rotation | |
-
-A browser container that is configured and down does not hold Bilibili back either. The pool filler backs off per minting route, so failed browser mints pause Douyin and TikTok refill and leave Bilibili's alone.
 
 ### Confirm which of the two it is
 
@@ -967,11 +887,11 @@ New downloads are paused because the disk crossed `capacity.hard_stop_percent`. 
 
 `partial` is its own state because a post with several files can land some and lose others — that is neither `done` nor `failed`. Look at the download's row on `/downloads` for which file is missing and why. Common causes: a single file exceeded `media.max_file_bytes` (512 MiB by default, counted on bytes actually written rather than on what the server claims), or a mirror expired mid-transfer.
 
-### Progress counts only files, or a Bilibili video lands empty
+### Progress counts only files
 
-**Symptom.** A running download shows "1/2 files" and nothing more - no bytes against a size, no percentage, speed or time left - and its `progress` in `GET /api/v1/downloads` has `bytes_expected: null` throughout. Or a Bilibili download ends `partial` with the cover stored and the video file failed, often after exactly 2 MiB.
+**Symptom.** A running download shows "1/2 files" and nothing more - no bytes against a size, no percentage, speed or time left - and its `progress` in `GET /api/v1/downloads` has `bytes_expected: null` throughout.
 
-**What it means.** Both are fixed in the downloader, which is an image of its own, separate from the API's. The byte counts come from the 5.1.6 downloader: an older one reports a file's size only once it has finished, so the page can only count files. The empty Bilibili video is a CDN edge cutting the transfer short, and since 5.1.6 the downloader asks the same mirror for the rest of the file from where it stopped. An API on 5.1.6 next to an older downloader shows both symptoms, and that is what an upgrade that pulled or built `api` and `worker` but not `downloader` leaves behind.
+**What it means.** It is fixed in the downloader, which is an image of its own, separate from the API's. The byte counts come from the 5.1.6 downloader: an older one reports a file's size only once it has finished, so the page can only count files. An API on 5.1.6 next to an older downloader shows it, and that is what an upgrade that pulled or built `api` and `worker` but not `downloader` leaves behind.
 
 One download that counts files while the others draw a bar is not this: its server declared no size for a file, and the page counts files rather than drawing a bar against a guess.
 
@@ -1025,7 +945,6 @@ By design for the downloader: it is a sink, never a relay. The API mounts the me
 | Platform | Why the 403 | What to do |
 |---|---|---|
 | Douyin | No `Referer: https://www.douyin.com/`. A browser's address bar sends none, and a `<video>` on a web page sends your own site's, so both get a 403 | Send `media.access.referer` with the request. To play it in a page, have your backend relay it with that header |
-| Bilibili | The same, with `https://www.bilibili.com/` | The same |
 | TikTok | `media.access.session_bound` is `true`: the link carries `tk=tt_chain_token` and is served only to the session that fetched it | A caller cannot have that session's cookie; store the post with `POST /api/v1/downloads`. The mirrors starting `www.tiktok.com/aweme/v1/play/` work directly from some exits, with no promise |
 | Any | The link has expired. The hexadecimal segment in a Douyin path is its expiry as a Unix timestamp; TikTok's is `expire=` in the query string | Parse again with `?refresh=true` |
 
@@ -1100,7 +1019,7 @@ The MCP server is mounted on the API process at `/mcp` (streamable-http), and ca
 | 404 or a redirect surprise on `GET /mcp` | A Mount matches only the paths *beneath* it | The endpoint is `/mcp/`. The bare path answers a `307` to it, preserving method and body, so most clients follow it — but configure `/mcp/` |
 | `401 UNAUTHENTICATED` | No API key, or one that was rejected | Send `Authorization: Bearer <key>` or `X-API-Key: <key>`. **The console session cookie is never accepted here** — a cookie exists for a browser, and accepting it would make the MCP endpoint reachable by anything that can make a request from inside that browser |
 | `401` with *this endpoint accepts API keys only* | You authenticated as a console session | Mint an API key on `/api-keys` |
-| `403 FORBIDDEN_SCOPE` at connect time | The key has no platform read scope at all | Give it `douyin:read`, `tiktok:read` or `bilibili:read` |
+| `403 FORBIDDEN_SCOPE` at connect time | The key has no platform read scope at all | Give it `douyin:read` or `tiktok:read` |
 | `403 FORBIDDEN_SCOPE` on one tool call | The key reads one platform and the call named another | The transport can only check that the key reads *something*; the platform arrives inside the JSON-RPC body, so it is re-checked per call. Same rule as REST, deliberately |
 | `429 RATE_LIMITED` | The same abuse limiter as REST applies | See [Rate limited](#rate-limited) |
 | The session drops when you scale the api | Sessions are stateless by default so the API can scale horizontally | Nothing to fix; a pinned session would break the moment a second worker started |

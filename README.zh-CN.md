@@ -7,7 +7,7 @@
 
 [English](./README.md) | [简体中文](./README.zh-CN.md)
 
-🚀 自部署的[抖音](https://www.douyin.com) / [TikTok](https://www.tiktok.com) / [B 站（哔哩哔哩）](https://www.bilibili.com)数据接口服务。一条 `docker compose up`，自动维护身份池，对外提供 REST API、MCP 与 Web 控制台。
+🚀 自部署的[抖音](https://www.douyin.com) / [TikTok](https://www.tiktok.com) 数据接口服务。一条 `docker compose up`，自动维护身份池，对外提供 REST API、MCP 与 Web 控制台。
 
 开源、免费、跑在你自己的机器上 —— 不用注册、没有配额、链路上没有第三方。它能取作品、作者和评论，音乐、话题、直播间、热榜和搜索结果，下载视频和图集时拿到的是**无水印**的流（它挑的是平台本来就提供的那条干净流，而不是「去掉」了什么），采集到的内容存在你自己的 PostgreSQL 里。下载下来的视频可以在同一台机器上离线转成文字，AI agent 也能通过 MCP 直接调用这一切。
 
@@ -113,13 +113,8 @@ v4 最大的问题从来不是功能少，而是**接口会悄悄死掉，而你
 | 访问控制 | 没有，谁都能调 | API Key + 作用域 + 角色，控制台里管 |
 | 界面 | PyWebIO 单页 | React 控制台：身份池、调度器、资料库、下载、日志、诊断 |
 | 接入方式 | REST | REST + MCP + CLI，共用同一个 service 层 |
-| 签名 | X-Bogus、A_Bogus | a_bogus、X-Bogus、X-Gnarly、X-Dynosaur 和 B 站的 WBI，纯 Python 实现，另有浏览器兜底 |
+| 签名 | X-Bogus、A_Bogus | a_bogus、X-Bogus、X-Gnarly 和 X-Dynosaur，纯 Python 实现，另有浏览器兜底 |
 | 部署 | `pip install -r requirements.txt` + `python start.py` | `docker compose up`，三个镜像 |
-| 平台 | 抖音、TikTok、哔哩哔哩 | 抖音、TikTok、B 站 |
-
-B 站曾经是 5.0 唯一退步的一项，因为它和抖音 / TikTok 不共用签名和身份体系。5.1.6
-把它加了回来，也补上了它自己需要的两样东西：纯 Python 的 WBI 签名，以及通过普通 HTTP
-铸造的游客身份——所以 B 站的身份池不需要浏览器容器。
 
 ### 还在用 v4？
 
@@ -174,7 +169,7 @@ docker compose -p dtk-v4 up -d
 
 `main` 现在是 v5，`latest` 指向最新的 v5 发布版——它只在发版时移动，推送到 `main` 不会动它——
 所以**想留在 v4 就固定 tag，别用 `latest`**。
-`V4.1.2` 是 v4 最后一个发布版；之后 v4 分支又合了几个 PR（B 站下载、cookie 热更新），
+`V4.1.2` 是 v4 最后一个发布版；之后 v4 分支又合了几个 PR（cookie 热更新等），
 那份代码对应的镜像 tag 是 commit sha `5be4838`。
 
 v4 没有一键脚本，下面「快速开始」里那个装的是 v5。v4 就上面这些：分支还收 PR，但不会
@@ -190,41 +185,36 @@ v4 没有一键脚本，下面「快速开始」里那个装的是 v5。v4 就�
 
 ## 📦 它能取什么
 
-| 能力 | 抖音 | TikTok | B 站 |
-|---|:---:|:---:|:---:|
-| 单条作品详情（视频 / 图集） | ✅ | ✅ | ✅ |
-| 作者资料 | ✅ | ✅ | ✅ |
-| 作者作品列表 | ✅ | ✅ | ✅ |
-| 作者喜欢列表 | ✅ | ✅ | ❌ |
-| 合集 / 播放列表 / B 站合集，以及作者的合集列表 | ✅ | ✅ | ✅ |
-| 评论 | ✅ | ✅ | ✅ |
-| 评论回复 | ✅ | ✅ | ✅ |
-| 公开收藏夹及其内容 | ❌ | ✅ | ✅ |
-| 多 P 视频的分 P 列表 | — | — | ✅ |
-| 站点热门榜：综合热门、每周必看、入站必刷、排行榜 Top 100 | ❌ | ❌ | ✅ |
-| 粉丝列表 | ❌ | ✅ | ❌ |
-| 关注列表 | ❌ | ✅ | ❌ |
-| 作品的相关推荐 | ✅ | ✅ | ✅ |
-| 音乐详情，以及使用它的作品 | ✅ | ✅ | — |
-| 话题详情 | ✅ | ✅ | — |
-| 话题下的作品 | ❌ | ✅ | — |
-| 关键词搜索：作品与账号 | ❌ | ✅ | ✅ |
-| 直播间：是否在播，以及拉流地址 | ✅ | ✅ | ✅ |
-| 按一场直播自己的 ID 查直播间，以及抖音 App 分享链接 | ✅ | ✅ | — |
-| 一次查询多个直播间是否在播 | ✅ | ✅ | ❌ |
-| 直播间观众榜 | ✅ | ❌ | ❌ |
-| 热榜 | ✅ | ❌ | ✅ |
+| 能力 | 抖音 | TikTok |
+|---|:---:|:---:|
+| 单条作品详情（视频 / 图集） | ✅ | ✅ |
+| 作者资料 | ✅ | ✅ |
+| 作者作品列表 | ✅ | ✅ |
+| 作者喜欢列表 | ✅ | ✅ |
+| 合集 / 播放列表，以及作者的合集列表 | ✅ | ✅ |
+| 评论 | ✅ | ✅ |
+| 评论回复 | ✅ | ✅ |
+| 公开收藏夹及其内容 | ❌ | ✅ |
+| 粉丝列表 | ❌ | ✅ |
+| 关注列表 | ❌ | ✅ |
+| 作品的相关推荐 | ✅ | ✅ |
+| 音乐详情，以及使用它的作品 | ✅ | ✅ |
+| 话题详情 | ✅ | ✅ |
+| 话题下的作品 | ❌ | ✅ |
+| 关键词搜索：作品与账号 | ❌ | ✅ |
+| 直播间：是否在播，以及拉流地址 | ✅ | ✅ |
+| 按一场直播自己的 ID 查直播间，以及抖音 App 分享链接 | ✅ | ✅ |
+| 一次查询多个直播间是否在播 | ✅ | ✅ |
+| 直播间观众榜 | ✅ | ❌ |
+| 热榜 | ✅ | ❌ |
 
 抖音的粉丝和关注列表只对已登录会话开放，游客身份拿不到，所以这两个接口干脆没注册：
 注册一个永远返回空页的接口没意义。搜索和话题下的作品也是一样：抖音对游客两者都拒绝，
 已登录时的答复还没有实测过，所以抖音上这两样暂未提供。TikTok 的账号搜索游客也能用，作品搜索则直接
 拒绝游客（2026-11-02 实测），要靠导入的登录身份。导入你自己的登录 Cookie 之后，其余接口能看到的内容也会更多。
-这一点在 B 站的评论上最明显：游客只能看到最热的三条，导入登录身份之后才能看到完整评论。
-抖音的作者喜欢列表则完全取决于它：不管公开与否，游客一条都看不到，所以这个列表需要池子里有登录身份。
+抖音的作者喜欢列表完全取决于它：不管公开与否，游客一条都看不到，所以这个列表需要池子里有登录身份。
 导入的登录身份，后果和风险由你自行承担：各平台一般不会因为读取数据而封号，但不排除封号的可能
 （[导入之前要知道的事](documents/zh/06-identities-and-proxies.md#带登录态的-cookie-不等于访客身份)）。
-
-短横线不是缺功能：抖音和 TikTok 的一个作品永远只有一个视频，没有分 P 可列；B 站的直播间始终只有一个编号，不会每场直播换一个 ID。
 
 媒体下载、内容归档、计数快照、合集、定时监控都是内置的，不需要额外服务。
 
@@ -282,15 +272,10 @@ https://www.douyin.com/jingxuan?modal_id=7660875690212492466
 https://www.tiktok.com/@evil0ctal/video/7156033831819037994
 https://www.tiktok.com/t/ZTR9nkkmL/
 2.84 nqe:/ 骑白马的也可以是公主%%百万转场变身 https://v.douyin.com/L4FJNR3/ 复制此链接，打开Dou音搜索
-https://www.bilibili.com/video/BV1xx411c7mD
-https://www.bilibili.com/video/av170001
-https://b23.tv/<code>
-https://space.bilibili.com/2
 ```
 
 短链会自动跟随展开，文案里的链接会被提取出来。作品 ID 还会先按平台自己的编码规则校验一遍，
-一个不可能存在的 ID 在这里就被拒掉，不会浪费一次上游请求。B 站的 av 号会换算成对应的 BV 号，
-两种写法拿到的是同一个作品。
+一个不可能存在的 ID 在这里就被拒掉，不会浪费一次上游请求。
 
 ## ⚗️ 技术栈
 
@@ -300,8 +285,8 @@ https://space.bilibili.com/2
 | 传输 | wreq（浏览器 TLS 指纹模拟）· httpx |
 | 数据 | PostgreSQL + TimescaleDB · Redis |
 | 控制台 | React 19 · TypeScript · Vite · TanStack Query · wouter · i18next |
-| 签名 | a_bogus / X-Bogus / X-Gnarly / X-Dynosaur / WBI，纯 Python 实现 |
-| 身份铸造 | CloakBrowser 无头浏览器，单独一个容器，通过 HTTP 调用；B 站游客身份直接走 HTTP，不需要浏览器 |
+| 签名 | a_bogus / X-Bogus / X-Gnarly / X-Dynosaur，纯 Python 实现 |
+| 身份铸造 | CloakBrowser 无头浏览器，单独一个容器，通过 HTTP 调用 |
 | 下载器 | Go 1.23，只用标准库，静态编译进 scratch 镜像 |
 | 转写 | FunASR ONNX（Paraformer、FSMN-VAD、CT-Transformer），离线，跑在没有网络出口的容器里 |
 | 鉴权 | argon2id 口令哈希 · API Key + 作用域 |
@@ -317,7 +302,7 @@ CloakBrowser 的版本 pin 在一个指定的 commit 上。这是一项安全控
 ## 🗂 项目结构
 
 **先说一句 `dtk` 是什么。** 仓库全称 `Douyin_TikTok_Download_API` 念起来太长，所以代码里一律用
-**DTK**：**D**ouyin + **T**i**K**Tok，只取那两个平台，下载器和 API 那两截没进来。B 站是后来加的，名字没改。
+**DTK**：**D**ouyin + **T**i**K**Tok，只取那两个平台，下载器和 API 那两截没进来。
 
 它是 Python 包名（`src/dtk/`）、命令行（`dtk --help`）、每个环境变量的前缀（`DTK_SECRET_KEY` 这些）、
 compose 的项目名（`-p dtk`），也是控制台标题栏里那三个字母。看到 `dtk`，说的就是
@@ -327,8 +312,8 @@ compose 的项目名（`-p dtk`），也是控制台标题栏里那三个字母�
 Douyin_TikTok_Download_API/
 ├── src/dtk/                服务端，代码全在这
 │   ├── api/                FastAPI 路由、鉴权、OpenAPI 本地化
-│   ├── platforms/          抖音 / TikTok / B 站适配器：接口定义、参数、解析
-│   ├── signing/            a_bogus / X-Bogus / X-Gnarly / X-Dynosaur / WBI
+│   ├── platforms/          抖音 / TikTok 适配器：接口定义、参数、解析
+│   ├── signing/            a_bogus / X-Bogus / X-Gnarly / X-Dynosaur
 │   ├── transport/          出站请求、响应分类（正常 / 业务错误 / 风控 / 网络）
 │   ├── identity/           身份铸造与健康度
 │   ├── scheduler/          身份选取、令牌桶、熔断器
@@ -418,7 +403,7 @@ docker compose -p dtk -f docker/compose.yml logs api   # 打印首次初始化�
 
 这样起来的栈不带浏览器容器。没有它（`--profile browser`，见
 [可选 profile](./documents/zh/02-installation.md#可选-profile)），抖音和 TikTok 的身份只能导入、
-不能铸造：这两个平台是在页面脚本里把 Cookie 发给访客的。B 站游客走普通 HTTP 铸造，有没有它都行。
+不能铸造：这两个平台是在页面脚本里把 Cookie 发给访客的。
 
 ### 镜像从哪来
 
@@ -477,7 +462,7 @@ docker compose -p dtk -f docker/compose.yml up -d
 | Web 控制台 | `/` | 身份池、调度器、资料库、下载、转写、日志、诊断 |
 | 接口文档 | `/docs` | 控制台内的 Swagger UI，中英双语 |
 | 裸接口文档 | `/swagger`、`/redoc` | 无需登录 |
-| REST API | `/api/v1/...` | 128 个操作 |
+| REST API | `/api/v1/...` | 126 个操作 |
 | MCP | `/mcp` | 与 REST 共用同一个 service 层，配置方法见控制台 `/mcp-guide` |
 | CLI | `dtk --help` | 同上 |
 

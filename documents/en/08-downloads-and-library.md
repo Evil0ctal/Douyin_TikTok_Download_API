@@ -1,8 +1,8 @@
 # Downloads, library and watchlist
 
 > **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)** —
-> a self-hosted Douyin, TikTok and Bilibili data API: REST, MCP and a web
-> console, with an identity pool that maintains itself.
+> a self-hosted Douyin and TikTok data API: REST, MCP and a web console,
+> with an identity pool that maintains itself.
 > [All docs](../README.md) · [中文](../zh/08-downloads-and-library.md)
 
 This page is about keeping things rather than just reading them: putting video and images on your own disk, finding them again months later, and collecting the same target on a timer. After reading it you will know what each of the three pages costs, where the bytes actually go, what the size ceiling will take away from you, and how to stop it taking the one post you meant to keep.
@@ -73,7 +73,7 @@ The layout is one directory per post:
 
 What the planner decides before anything is fetched:
 
-- **One video per post.** Every bitrate the platform offers is treated as a mirror of the same file — the first that lands wins. Storing four copies of one clip is not a feature. The parser's order is kept, and it puts the watermark-free stream first. A Bilibili video is one progressive MP4 rather than separate audio and video tracks, so it is one file too; a video in several parts is one post, and the file is the first part unless you ask for another (see [One part of a multi-part video](#one-part-of-a-multi-part-video)). Measured with a guest identity, that file is up to 1080p on older uploads and 720p on a current one.
+- **One video per post.** Every bitrate the platform offers is treated as a mirror of the same file — the first that lands wins. Storing four copies of one clip is not a feature. The parser's order is kept, and it puts the watermark-free stream first.
 - **A live photo keeps its clip.** A Douyin slide that is a live photo carries a few seconds of MP4 of its own, and it is stored right after its still under the same name — `image-01.mp4` beside `image-01.webp`. An album can mix them with ordinary stills, which have no clip. The clip is not the post's video: the library does not play it as the post and the transcriber does not read it. An album archived before 5.1.6 has no clips in its stored manifest, so its first download after the upgrade re-parses the post first, however fresh its links are.
 - **One cover**, added last, and only if the post has not already hit the item cap.
 - **At most 128 files** per post. A Douyin image album tops out around 35 slides, and with every one a live photo that is 71 files with the cover; the cap guards against a malformed payload becoming a thousand-item job.
@@ -98,7 +98,7 @@ The **Skip what is already downloaded** checkbox is shared by every mode that ca
 
 ### One post
 
-Paste a link or a post id. Digits, and a Bilibili `BV…` or `av…` id, are treated as an id; anything else as a link. The platform menu beside the box is only consulted for bare digits and is disabled while a link is in the box, because the link says which platform it is — and if you send both and they disagree, the API refuses rather than guessing. A `BV…` or `av…` id names its own platform, so it goes to Bilibili and the menu shows that; plain digits with Bilibili picked are read as an av number and converted to the bvid.
+Paste a link or a post id. Digits are treated as an id; anything else as a link. The platform menu beside the box is only consulted for bare digits and is disabled while a link is in the box, because the link says which platform it is — and if you send both and they disagree, the API refuses rather than guessing.
 
 Three things can happen, and the toast tells you which:
 
@@ -106,19 +106,9 @@ Three things can happen, and the toast tells you which:
 - **Fetching the post first.** This instance has never seen the post. The worker fetches it through the same pool, scheduler and request log as any other read, then downloads what comes back. Slower first response; you do not have to parse it yourself first.
 - **Already downloading / already downloaded.** The request was answered with an existing download (`reused: "in_flight"` or `"already_stored"`, HTTP `200`). Joining an in-flight download is **never optional**, whatever `skip_existing` says: two downloads of one post write into the same directory and the loser of that race renames a file the winner has already moved, and comes back `partial` with a file missing.
 
-Short links (`v.douyin.com/...`, `vm.tiktok.com/...`, `b23.tv/...`) are refused here, by design: resolving one means following it, and this endpoint makes no network calls. Send them to `POST /api/v1/parse` — which expands them in the background — and the post is archived by the time you come back. The **Many posts** mode accepts short links directly, because it goes through the parse pipeline.
+Short links (`v.douyin.com/...`, `vm.tiktok.com/...`) are refused here, by design: resolving one means following it, and this endpoint makes no network calls. Send them to `POST /api/v1/parse` — which expands them in the background — and the post is archived by the time you come back. The **Many posts** mode accepts short links directly, because it goes through the parse pipeline.
 
 If the post is archived and has nothing downloadable, you get a `400` with the reasons now, rather than a task that fails a minute later.
-
-### One part of a multi-part video
-
-A Bilibili upload can come in several parts (分P). A plain download stores the first part, the one the post's link plays. To store another, pass `part` (counted from 1) to `POST /api/v1/downloads`, or paste the link a player is on — `?p=3` in a Bilibili link means part 3 and is read the same way. `part: 1` is the post's own download, whichever way it is spelt. Asking for a part past the last one fails with the number of parts the video has. Douyin and TikTok posts have no parts, and `part` there is a `400`.
-
-On the Downloads page, a Bilibili post in the **A post** mode gets a **Part** menu under the box. It starts on the first part, or on the one a pasted link's `?p=` names, and **List the parts** fills it with the rest, by title and length — on request rather than as you type, because listing costs a real request through the pool and most videos have one part. A part's row and drawer are marked `P3`.
-
-Each part is its own download, with its own `download_id`, stored in a directory beside the post's: `bilibili/<mid>/<bvid>-p3/`. Beside, not inside, because removing a download removes its directory, and a part nested in the post's own would go whenever the first part's files did. Two parts of one post can download at the same time; a second request for the same part joins the one in flight, as for any post. Saved to your computer, a part's files are named for it (`dtk-bilibili-<bvid>-p3-video.mp4`), so parts saved to one folder do not overwrite each other.
-
-The Library shows what the post's link plays, so it counts the first part's download as the post's stored media and not a later part's. A transcription follows the download, so transcribing part 3 is transcribing part 3's download. `GET /api/v1/bilibili/video/parts` lists the parts with their numbers, titles and lengths ([API](./11-api.md#a-videos-parts)).
 
 ### Many posts (batch parse and download)
 
@@ -130,11 +120,11 @@ Each line comes back as one of:
 
 | Kind | Submittable | Meaning |
 | --- | --- | --- |
-| `link` | yes | A recognised Douyin, TikTok or Bilibili URL |
+| `link` | yes | A recognised Douyin or TikTok URL |
 | `short_link` | yes | A share link that needs following; the parse pipeline expands it |
-| `content_id` | no | A bare post id with no platform attached to it — or a bare Bilibili bvid, which names its platform but is still not a link; this mode submits links only |
+| `content_id` | no | A bare post id with no platform attached to it; this mode submits links only |
 | `bad_id` | no | Looks like a post id but cannot be one — Douyin and TikTok mint ids whose high bits are the second they were issued |
-| `unknown` | no | No Douyin, TikTok or Bilibili link in this line |
+| `unknown` | no | No Douyin or TikTok link in this line |
 
 The rejected kinds are answered locally, without spending a task, and appear in the table as failed rows with a reason.
 
@@ -154,7 +144,7 @@ The drawer's own download buttons are a **different thing** from "Save to this i
 
 ### An author's recent posts
 
-Paste a profile link, or a bare author id: the `sec_user_id` the library and playground hand you on Douyin, the `secUid` on TikTok (both start `MS4wLjABAAAA`), or the numeric `mid` on Bilibili. A TikTok profile link names the `@handle`, which the post list does not take, so the page reads the profile once to get the `secUid`. The **How many posts** menu offers the newest 20, 50, 100, 200, or everything the feed will give up. It is a menu rather than a number field on purpose: every post is a download, every page of the feed is a read through the identity pool, and a free-text depth invites "99999" typed without a thought. Choosing everything asks first.
+Paste a profile link, or a bare author id: the `sec_user_id` the library and playground hand you on Douyin, or the `secUid` on TikTok (both start `MS4wLjABAAAA`). A TikTok profile link names the `@handle`, which the post list does not take, so the page reads the profile once to get the `secUid`. The **How many posts** menu offers the newest 20, 50, 100, 200, or everything the feed will give up. It is a menu rather than a number field on purpose: every post is a download, every page of the feed is a read through the identity pool, and a free-text depth invites "99999" typed without a thought. Choosing everything asks first.
 
 The page walks the feed 20 posts at a time until it has enough, stopping at 40 pages, then queues one download per post, and reports both under the form as it goes: the page it is reading, then how many are queued, already here and failed, with the first failure's reason. **Stop** ends the run between any two requests. Failures on individual posts do not abandon the rest.
 
@@ -166,9 +156,9 @@ For deeper history than the feed will hand over in one pass, use **Archive their
 
 ### A post's comments
 
-Reads up to **5 pages** of comments, 50 to a page where the platform allows it (35 on TikTok; Bilibili sets its own page size), through the ordinary read endpoint and hands your browser a JSON file named `comments-<platform>-<id>.json`. Each page is a real request through the identity pool. Comments are data rather than media, so nothing is written to the server's volume and the downloader is not involved.
+Reads up to **5 pages** of comments, 50 to a page where the platform allows it (35 on TikTok), through the ordinary read endpoint and hands your browser a JSON file named `comments-<platform>-<id>.json`. Each page is a real request through the identity pool. Comments are data rather than media, so nothing is written to the server's volume and the downloader is not involved.
 
-Bilibili shows a guest only the three hottest comments and no second page. When a guest answered, or a later page needed a signed-in identity, the comments read so far are still saved, and the page says why there are not more.
+When a guest answered, or a later page needed a signed-in identity, the comments read so far are still saved, and the page says why there are not more.
 
 ## The downloads table
 
@@ -176,7 +166,7 @@ Bilibili shows a guest only the three hottest comments and no second page. When 
 | --- | --- |
 | Post | The stored cover as a thumbnail, the archive's title, and the author and platform beneath. Falls back to the content id when the archive knows nothing about the post |
 | State | `queued`, `running`, `done`, `partial`, `failed` or `cancelled`, plus a live progress bar while it is running |
-| Platform | `douyin`, `tiktok` or `bilibili` |
+| Platform | `douyin` or `tiktok` |
 | Files | How many files completed |
 | Size | Bytes on disk, or **Cleaned up** for a row whose files were removed — by hand or by the ceiling |
 | Finished | When it settled |
@@ -212,7 +202,7 @@ Retry is offered on `failed`, `partial` and `cancelled` rows. It calls `POST /ap
 
 There is no resume across attempts, and there could not usefully be one. The sidecar writes to `<name>.part` and truncates it on every attempt, because media URLs are signed and expire: bytes fetched an hour ago cannot be continued against a link that now answers `403`. Asking again is what works.
 
-**Within** one transfer it is different. Some CDN edges end a transfer early: measured on Bilibili in October 2026, an Akamai edge serving a video it had not cached yet stopped after exactly 2 MiB with "unexpected EOF", every time, while the same request a minute later came back whole. So when a mirror stops short of the length it declared, the sidecar asks the same mirror for the rest — a `Range` request from the byte it stopped at — up to three times, seconds later, against the same link. It only accepts a `206` covering exactly the rest of the same file (`If-Range` carries the first answer's validator), so a file replaced in between is refused rather than spliced on. An edge that answers the request for the rest with a server error — measured, a `504` while it was still pulling the file from its origin — is asked again after one, two and four seconds. The downloader log's `item stored` line says how many times a transfer had to be resumed.
+**Within** one transfer it is different. Some CDN edges end a transfer early: measured in October 2026, an Akamai edge serving a video it had not cached yet stopped after exactly 2 MiB with "unexpected EOF", every time, while the same request a minute later came back whole. So when a mirror stops short of the length it declared, the sidecar asks the same mirror for the rest — a `Range` request from the byte it stopped at — up to three times, seconds later, against the same link. It only accepts a `206` covering exactly the rest of the same file (`If-Range` carries the first answer's validator), so a file replaced in between is refused rather than spliced on. An edge that answers the request for the rest with a server error — measured, a `504` while it was still pulling the file from its origin — is asked again after one, two and four seconds. The downloader log's `item stored` line says how many times a transfer had to be resumed.
 
 Retry is refused while a download is still running — a second attempt would race the first into the same directory. A download that gets stuck is failed by the maintenance pass **two hours** after it was created (the pass runs every five minutes), after which the row is retryable. Nothing on disk is touched by that: files that did land stay where they are.
 
@@ -270,7 +260,7 @@ Note what this is not: the server does not proxy media on demand. Saving a file 
 
 A finished download's video can be transcribed on this machine. The `transcriber` sidecar runs FunASR models — Paraformer to recognise the speech, FSMN-VAD to find where someone is speaking, CT-Transformer to put the punctuation back — and it sits on a network with no route out, so the audio never leaves the host. It is optional and off by default: [the transcriber profile](./02-installation.md#the-optional-profiles) turns it on, and [Preparing the FunASR ONNX models](./18-funasr-models.md) gets the ~500 MB of models it needs. The guided installer does both if you say yes to transcription.
 
-Know what it is for before you queue a hundred: the models are the general **Mandarin** ones, so Chinese speech comes out well and other languages poorly. The result is **one whole text per video** — no timestamps, no speaker labels. A Bilibili download is transcribed exactly like a Douyin or TikTok one; for a video in several parts, it is the part that download stored — the first, unless you downloaded another.
+Know what it is for before you queue a hundred: the models are the general **Mandarin** ones, so Chinese speech comes out well and other languages poorly. The result is **one whole text per video** — no timestamps, no speaker labels.
 
 ### Starting one
 
@@ -318,7 +308,7 @@ Selection is by post key and **survives a page turn** — selecting a few here, 
 | Filter | Values | Applies |
 | --- | --- | --- |
 | Search | Substring of the title or description | On submit |
-| Platform | `douyin`, `tiktok`, `bilibili` | On change |
+| Platform | `douyin`, `tiktok` | On change |
 | Kind | Video, image album | On change |
 | Length | Under a minute (< 60 s), under three minutes (< 180 s), long (≥ 180 s), unknown | On change |
 | Availability | Live, deleted, private, unknown | On change |
@@ -378,7 +368,7 @@ A deleted post answers the platform's own not-found, and **that is the finding, 
 
 The worker queues a recheck by itself roughly every six hours, so the button is for when you want the answer now. Setting `archive.recheck_after_days` to 0 turns rechecking off entirely.
 
-Because it spends the identity pool, this endpoint requires a *platform* read scope (`douyin:read`, `tiktok:read` or `bilibili:read`) rather than `archive:read` — reading the archive is promised to cost nothing, and a recheck is a platform read wearing an archive name.
+Because it spends the identity pool, this endpoint requires a *platform* read scope (`douyin:read` or `tiktok:read`) rather than `archive:read` — reading the archive is promised to cost nothing, and a recheck is a platform read wearing an archive name.
 
 For the same reason the recheck and the author backfill queue like reads. Once the worker queue is at `sched.queue_max` (500) they answer `503` with `QUEUE_FULL` and a `Retry-After` of `sched.max_wait_seconds` (10): wait that long and ask again. Asking while an identical one is still queued joins it rather than queueing a second. The worker's own scheduled recheck is submitted directly and never meets that ceiling.
 
@@ -420,7 +410,7 @@ Five fields: platform, what to watch, the target, an optional name, and the inte
 
 | Kind | Target id | What one run collects |
 | --- | --- | --- |
-| An author | The stable author id — `sec_user_id` on Douyin, `secUid` on TikTok (both start `MS4wLjAB`), the numeric `mid` on Bilibili | One page of their posts (the newest 20). That page carries the author record on every item, so a single request answers both "what is new" and "how many followers now" |
+| An author | The stable author id — `sec_user_id` on Douyin, `secUid` on TikTok (both start `MS4wLjAB`) | One page of their posts (the newest 20). That page carries the author record on every item, so a single request answers both "what is new" and "how many followers now" |
 | A post | The post id, as the archive holds it | That post's detail, which is how its counters move over time |
 
 A TikTok profile link names the `@handle`, which the post-list endpoint refuses, so the page reads the profile once and stores the `secUid`. A bare `@handle` typed into the box still will not work: nothing checks the shape of an id when you add it, so the entry is created — and every run then fails, because the post list has no parameter that takes a handle and refuses it by name rather than sending it somewhere it cannot work. Watching the same platform + kind + target twice *is* refused, as a duplicate.
@@ -491,7 +481,7 @@ The API surfaces behind these three pages are scoped separately on purpose: seei
 | `archive:export` | The bulk NDJSON export, and only that |
 | `media:read` | List downloads, read storage usage, fetch a stored file |
 | `media:write` | Start, retry, pin and cancel a download; delete a download's files; deduplicate; create and change collections; delete archived posts |
-| `douyin:read` / `tiktok:read` / `bilibili:read` | The availability recheck and the author backfill, because both spend the identity pool |
+| `douyin:read` / `tiktok:read` | The availability recheck and the author backfill, because both spend the identity pool |
 | `transcription:write` | Start, refresh, cancel and delete transcriptions |
 | `transcription:read` | List transcriptions and read their text |
 | `identity:manage` | The watchlist endpoints (`/api/v1/admin/watchlist/*`); operator role or above for anything that writes |

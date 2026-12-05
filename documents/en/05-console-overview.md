@@ -1,8 +1,8 @@
 # Console overview
 
 > **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)** —
-> a self-hosted Douyin, TikTok and Bilibili data API: REST, MCP and a web
-> console, with an identity pool that maintains itself.
+> a self-hosted Douyin and TikTok data API: REST, MCP and a web console,
+> with an identity pool that maintains itself.
 > [All docs](../README.md) · [中文](../zh/05-console-overview.md)
 
 After reading this you will be able to get into the console for the first time, find your way around its sidebar, and read the four pages that tell you whether the instance is healthy — Overview, System, Logs and Diagnose — including what every panel on them means and what you should do about what it shows.
@@ -78,7 +78,7 @@ The wizard has four steps, and only the first is mandatory.
 | --- | --- | --- |
 | 1. Create an administrator | Consumes the token, creates the first `admin` account, then immediately signs you in with the credentials you just typed (the init call itself issues no session) | No |
 | 2. Add a proxy | Pastes a proxy list, imports it, then probes every imported proxy in turn and shows exit country and latency per row | Yes |
-| 3. Mint the first identity | Mints 1–5 identities on a chosen platform — through the headless browser for Douyin and TikTok, with one plain HTTP request for Bilibili | Yes |
+| 3. Mint the first identity | Mints 1–5 identities on a chosen platform, through the headless browser | Yes |
 | 4. Smoke test | Runs a real link you supply through `POST /api/v1/parse` end to end and shows platform, content id, duration and request id | Yes |
 
 Details that catch people out:
@@ -87,7 +87,7 @@ Details that catch people out:
 - **The wizard asks for a 12-character password; the server floor is 8.** The extra four characters are the wizard's own policy, because this is the account with no email recovery.
 - **A wrong token tells you how many attempts remain.** The server returns `SETUP_TOKEN_INVALID` with `attempts_remaining`, and the wizard prints it.
 - **Step 2 imports and probes as one action.** A proxy list that was accepted but never dialled is exactly the failure this step exists to catch. Accepted line formats are `host:port`, `host:port:user:pass`, `user:pass@host:port` and `scheme://user:pass@host:port`.
-- **Step 3 offers only Bilibili if you have no browser container.** Minting Douyin and TikTok drives a real browser, and the browser is behind an optional compose profile. The step asks the pool which platforms can be minted here (`can_mint` on each platform of `GET /api/v1/admin/identities/pool`) and lists only those; under the form it names the others and offers the command instead of failing:
+- **Step 3 cannot mint without a browser container.** Minting Douyin and TikTok drives a real browser, and the browser is behind an optional compose profile. The step asks the pool which platforms can be minted here (`can_mint` on each platform of `GET /api/v1/admin/identities/pool`); when none can, it says why and offers the command instead of failing:
 
   ```bash
   echo 'DTK_BROWSER_RPC_URL=http://browser-rpc:9000' >> .env
@@ -238,7 +238,7 @@ Alert banners appear above everything else, and only for conditions you must act
 
 The pool alarm is per platform. Summed across platforms it fired only once all three were empty, so Douyin could be refusing every call while TikTok's identities kept the total above zero and the page stayed green. A `degraded` identity counts as able to serve, because the scheduler falls back to one once the active ones are gone. When every platform is empty you get the single "No active identity" banner rather than three, and a platform nobody has set up is amber rather than red.
 
-A platform that never had an identity *and that nothing will mint* gets no banner at all. That is Douyin and TikTok on an instance without the browser container, which they need to be minted, and any platform whose low-water mark is 0. Calls to it are refused, but that is how the instance is set up rather than a fault, and an instance run for Bilibili alone used to be told on every visit that it had no Douyin and no TikTok identity. The pool distribution card says why such a platform is empty instead. The banner returns as soon as the platform has had identities and lost them: that is an outage, whatever the setup. The rule needs the Identities page's refill report, so a session that cannot open that page sees the plain "No *platform* identity yet" for every empty platform, as before.
+A platform that never had an identity *and that nothing will mint* gets no banner at all. That is Douyin and TikTok on an instance without the browser container, which they need to be minted, and any platform whose low-water mark is 0. Calls to it are refused, but that is how the instance is set up rather than a fault, and an instance run for one platform alone used to be told on every visit that it had no identity for the other. The pool distribution card says why such a platform is empty instead. The banner returns as soon as the platform has had identities and lost them: that is an outage, whatever the setup. The rule needs the Identities page's refill report, so a session that cannot open that page sees the plain "No *platform* identity yet" for every empty platform, as before.
 
 Pool alarms are suppressed while the census is still loading or has failed. Without that, the page flashes a red "no usable identity" alarm on every load and parks one permanently whenever the status call errors.
 
@@ -375,9 +375,9 @@ High volume. One structured row per upstream request.
 | Filter | Notes |
 | --- | --- |
 | Request id | Exact match on a UUID |
-| Endpoint | A choice from every declared logical endpoint, grouped by platform — `bilibili.*` included — whether or not it has traffic. The match is exact, so it is a list rather than a box: a near miss of a name found nothing and looked like an empty log |
+| Endpoint | A choice from every declared logical endpoint, grouped by platform, whether or not it has traffic. The match is exact, so it is a list rather than a box: a near miss of a name found nothing and looked like an empty log |
 | Identity id | Every request made with one identity |
-| Proxy id | Every request that went out through one proxy. This is the filter for finding the exit a platform refuses: a Bilibili 412 is a verdict on an address, not on a cookie, and every identity behind one proxy shares the address |
+| Proxy id | Every request that went out through one proxy. This is the filter for finding the exit a platform refuses: a block on an address is not a verdict on a cookie, and every identity behind one proxy shares the address |
 | Time range | 15 minutes, 1 hour (default), 6 hours, 24 hours, 7 days, 30 days |
 | Rows | 100 (default), 200, 500 |
 | Outcome | Toggle buttons; several may be active at once. "All" clears them |
@@ -417,9 +417,7 @@ Retention is a separate ceiling: `retention.request_log_days` defaults to 14, so
 | Reject reason | Why the scheduler refused to send it at all — see below |
 | Cached | Whether the answer came from cache |
 | Signer | Which signing path produced the signature |
-| Platform | douyin / tiktok / bilibili |
-
-One Bilibili video detail is two rows, not one. Bilibili's detail answer carries no playable file, so the instance makes a second request for the stream, and that request is scheduled, signed and logged under its own endpoint name, `bilibili.content_streams`, beside `bilibili.content_detail`. Filter on only one of the two and you see half of the work.
+| Platform | douyin / tiktok |
 
 A **reject reason** means the request never left the building. The scheduler declined it:
 
@@ -469,7 +467,7 @@ The run is remembered in the address (`?task=`) and in this tab's session storag
 Two options:
 
 - **Include the end-to-end fetch**, on by default. Turning it off skips step 6 and keeps the entire run local — which also means it spends no identity.
-- **Platform for the end-to-end fetch.** "Automatic", the default, uses the platform with the most active identities in rotation — a reserved account is not what rotation hands out — and with none anywhere, Douyin when a browser is configured and Bilibili when not. It used to be Douyin always, so an instance that only served Bilibili failed step 6 over a platform it never meant to serve, while the one it did serve went untested. Pick a platform to test that one instead.
+- **Platform for the end-to-end fetch.** "Automatic", the default, uses the platform with the most active identities in rotation — a reserved account is not what rotation hands out — and with none anywhere, Douyin. It used to be Douyin always, so an instance that only served TikTok failed step 6 over a platform it never meant to serve, while the one it did serve went untested. Pick a platform to test that one instead.
 
 The 15-second timeout is a per-request network timeout on the steps that make outbound calls, not a deadline on a step: component probes in step 1 are bounded at 3 seconds each (8 for the downloader and the transcriber, since a downloader measuring a large volume is slow, not down), and the end-to-end fetch in step 6 at 25. The six steps run one after another, so a slow step does hold up the rest — step 3 is the one to watch, because it dials at most 20 proxies, oldest first, at up to 15 seconds each.
 
@@ -486,10 +484,10 @@ Each step reports a stable code, and the sentence you read is rendered from that
 | # | Step | What it actually does |
 | --- | --- | --- |
 | 1 | `components` | Round-trips Postgres, Redis and `browser-rpc`, and the downloader and the transcriber where their profiles are configured |
-| 2 | `egress` | Fetches `https://www.douyin.com/`, `https://www.tiktok.com/` and `https://www.bilibili.com/` **directly, without a proxy** — this is how "no internet" is told apart from "bad proxy" |
+| 2 | `egress` | Fetches `https://www.douyin.com/` and `https://www.tiktok.com/` **directly, without a proxy** — this is how "no internet" is told apart from "bad proxy" |
 | 3 | `proxies` | Dials up to the 20 oldest configured proxies (`MAX_PROXIES_PROBED`) and asks an echo service for the exit address, then reports exit IP, stored country and whether the row is marked healthy |
 | 4 | `pool` | Counts identities per state, and reports when the last successful request was and how long the oldest active identity has been idle |
-| 5 | `signing` | Signs one fixed request each for Douyin and TikTok with the native algorithm and compares it against `browser-rpc` — the same shadow comparison the signer registry runs in production. Bilibili is not compared: `browser-rpc` never signs it, so there is no second signature to hold the native one against |
+| 5 | `signing` | Signs one fixed request each for Douyin and TikTok with the native algorithm and compares it against `browser-rpc` — the same shadow comparison the signer registry runs in production |
 | 6 | `smoke` | Pulls one fixed public link of the chosen platform through resolve → sign → fetch → classify, and names the platform in its details |
 
 Note that step 6 uses a link the server ships, one per platform, not one you supply — unlike the setup wizard's fourth step, which asks you for one. A post that has since been deleted or made private still **passes**: the platform explained itself, which is all this step is asking.
@@ -515,7 +513,7 @@ Four statuses: **Pass**, **Warning**, **Fail** and **Skipped**. The run's verdic
 
 | Outcome | Status | What it means and what to do |
 | --- | --- | --- |
-| `egress_ok` | Pass | Douyin's, TikTok's and Bilibili's domains are all reachable directly |
+| `egress_ok` | Pass | Douyin's and TikTok's domains are both reachable directly |
 | `egress_partial` | Warning | Some of the three are unreachable; the reason says how many answered. Requests for those platforms will depend entirely on a working proxy |
 | `egress_unreachable` | **Fail** | No route to any of them. Check DNS, the host firewall, and whether outbound traffic on this host has to go through a proxy |
 

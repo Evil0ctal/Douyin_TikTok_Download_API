@@ -1,8 +1,8 @@
 # Installation and deployment
 
 > **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)** —
-> a self-hosted Douyin, TikTok and Bilibili data API: REST, MCP and a web
-> console, with an identity pool that maintains itself.
+> a self-hosted Douyin and TikTok data API: REST, MCP and a web console,
+> with an identity pool that maintains itself.
 > [All docs](../README.md) · [中文](../zh/02-installation.md)
 
 This page takes you from an empty host to a running instance you can leave alone, and explains
@@ -135,7 +135,7 @@ is a hard error, not a cap that degrades quietly.
 
 | Size | Spec | What you get | Compose changes |
 |---|---|---|---|
-| No browser | 1 vCPU / 2 GiB | Manual cookie import for Douyin and TikTok; only Bilibili, which needs no browser, is minted automatically. The four core containers idle at about 295 MiB | None — just leave `--profile browser` off |
+| No browser | 1 vCPU / 2 GiB | Manual cookie import for Douyin and TikTok; nothing is minted automatically. The four core containers idle at about 295 MiB | None — just leave `--profile browser` off |
 | Full, minimum | 2 vCPU / 4 GiB **plus swap** | Everything | **Yes**, see the override below |
 | Full, recommended | 4 vCPU / 8 GiB | Everything | None |
 
@@ -425,7 +425,7 @@ where mirrors switched on the host do not reach: apt and PyPI are covered in
 [build-time proxy](#github-and-proxies-at-build-time), and the browser binary in
 [A download mirror for the browser binary, and what it risks](#a-download-mirror-for-the-browser-binary-and-what-it-risks).
 If you do not need minted Douyin or TikTok identities yet, leave the `browser` profile off — importing
-your own cookies works without it, and Bilibili identities are minted without it anyway.
+your own cookies works without it.
 
 ### System package mirrors
 
@@ -922,9 +922,7 @@ identity's quota.
 A small FastAPI service wrapping a headless browser, with two jobs, both off the hot path: mint
 Douyin and TikTok guest identities through an identity's own proxy, and sign their requests with the
 platform's own JavaScript when the in-process algorithm has drifted. Its RPC surface is
-`POST /rpc/mint`, `POST /rpc/sign` and `GET /rpc/health`. Bilibili needs neither job: its guests are
-minted over plain HTTP by the worker, and its WBI signature is always computed in-process, whatever
-`signing.mode` says.
+`POST /rpc/mint`, `POST /rpc/sign` and `GET /rpc/health`.
 
 It is the heaviest thing in the stack and the reason the resource limits exist. Warm, it was
 measured at 2.57 GiB and 629% CPU — six cores' worth of Chromium. The cap of 4 cores is deliberately
@@ -998,7 +996,7 @@ instead of accepting jobs it cannot run.
 None of them starts by default. Leaving one off is a supported deployment, not a broken one.
 
 **The browser profile** gives you automatic Douyin and TikTok identity minting and the browser
-signing fallback (Bilibili needs neither):
+signing fallback:
 
 ```bash
 echo 'DTK_BROWSER_RPC_URL=http://browser-rpc:9000' >> .env
@@ -1007,9 +1005,8 @@ docker compose -p dtk -f docker/compose.yml --profile browser up -d --build
 
 Two separate things have to be true: the container has to be running (the profile), and `api` and
 `worker` have to be told where it is (`DTK_BROWSER_RPC_URL` in `.env`). Left unset, Douyin and
-TikTok run manual-import only — you paste cookies in from a browser and those pools work from them,
-while Bilibili keeps minting its own guests. That is the
-correct degraded mode rather than an error, and the pool falls back to it on its own when
+TikTok run manual-import only — you paste cookies in from a browser and those pools work from them.
+That is the correct degraded mode rather than an error, and the pool falls back to it on its own when
 `browser-rpc` is unreachable. See [Identities and proxies](./06-identities-and-proxies.md).
 
 **The downloader profile** gives you media stored on your own disk:
@@ -1195,7 +1192,7 @@ database is reachable. Changing one requires a restart. They are the complete co
 | `DTK_BIND_PORT` | `8000` | Listen port. Pinned to `8000` inside the api container |
 | `DTK_LOG_LEVEL` | `info` | Log level |
 | `DTK_LOG_JSON` | `true` | Structured JSON logs. Set `false` for human-readable output while debugging |
-| `DTK_BROWSER_RPC_URL` | *(empty)* | Where `browser-rpc` is. Empty disables automatic Douyin and TikTok minting; those pools then rely on manual imports. Bilibili is minted without it |
+| `DTK_BROWSER_RPC_URL` | *(empty)* | Where `browser-rpc` is. Empty disables automatic Douyin and TikTok minting; those pools then rely on manual imports |
 | `DTK_BACKUP_DIR` | `backups` | Where backup archives are written and listed from. The image sets it to `/var/lib/dtk/backups`; the relative default suits a source checkout |
 | `DTK_DOWNLOADER_URL` | *(empty)* | Where the downloader sidecar is. Empty disables media downloads entirely |
 | `DTK_DOWNLOADER_TOKEN` | *(empty)* | Optional shared secret for that sidecar. Empty means the sidecar checks nothing. It must match on both sides |

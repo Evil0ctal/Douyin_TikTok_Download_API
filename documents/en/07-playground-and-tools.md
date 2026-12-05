@@ -1,8 +1,8 @@
 # Playground and tools
 
 > **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)** —
-> a self-hosted Douyin, TikTok and Bilibili data API: REST, MCP and a web
-> console, with an identity pool that maintains itself.
+> a self-hosted Douyin and TikTok data API: REST, MCP and a web console,
+> with an identity pool that maintains itself.
 > [All docs](../README.md) · [中文](../zh/07-playground-and-tools.md)
 
 Three console pages let you learn this system by using it: `/playground` drives any
@@ -17,14 +17,12 @@ platform request outside this instance, and take a signature apart.
 | Page | Path | What it does | What it costs |
 | --- | --- | --- | --- |
 | Playground | `/playground` | Calls the real read endpoints with a form, then shows the normalized result, the raw platform payload, the failure facts and copy-ready snippets | A real upstream request and an identity, unless the answer is cached |
-| Building blocks | `/tools` | Sign a URL, decode a signature, parse a link, batch-parse a list, mint a guest identity | Nothing at all, except minting — a browser for Douyin and TikTok, one plain HTTP request for Bilibili — and signing a Bilibili URL, which fetches two public keys at most once an hour |
+| Building blocks | `/tools` | Sign a URL, decode a signature, parse a link, batch-parse a list, mint a guest identity | Nothing at all, except minting, which drives a browser |
 | API docs | `/docs` | Swagger UI for this instance's own OpenAPI document, in the console's language | Nothing |
 
 They are separate because their costs are separate. Everything on `/tools` except
 the last tab is arithmetic over strings you supply: no network, no identity, no
-row in the request log. The one exception is signing a Bilibili URL, whose
-signature needs two keys the site publishes; see [Sign a URL](#sign-a-url).
-Everything on `/playground` goes through the scheduler and
+row in the request log. Everything on `/playground` goes through the scheduler and
 spends something. Keeping the cheap things where they cannot accidentally become
 expensive is the point of the split.
 
@@ -59,9 +57,9 @@ reason to be on the page.
 
 ### The endpoint catalogue
 
-Seventeen entries. The first is platform-agnostic; the other sixteen are
+Twenty-seven entries. The first is platform-agnostic; the other twenty-six are
 addressed as `/api/v1/{platform}/...` for the platform picked above the catalogue
-(`douyin`, `tiktok` or `bilibili`). The picker sits above the list rather than in
+(`douyin` or `tiktok`). The picker sits above the list rather than in
 the form because the list depends on it: an entry the selected platform does not
 serve stays in the list, greyed, with "Not served on *platform*" under it, and
 selecting it says so and disables **Send**. It used to sit in the form, the
@@ -74,7 +72,6 @@ until that answers, nothing is greyed.
 | --- | --- | --- | --- |
 | Parse any link | `POST` | `/api/v1/parse` | decided after the link is expanded |
 | Post detail | `GET` | `/api/v1/{platform}/video` | `{platform}.content_detail` |
-| Video parts (multi-part videos) | `GET` | `/api/v1/{platform}/video/parts` | `{platform}.content_parts` |
 | Post comments | `GET` | `/api/v1/{platform}/video/comments` | `{platform}.comments` |
 | Comment replies | `GET` | `/api/v1/{platform}/video/comments/replies` | `{platform}.comment_replies` |
 | Author profile | `GET` | `/api/v1/{platform}/user` | `{platform}.author_profile` |
@@ -88,16 +85,15 @@ until that answers, nothing is greyed.
 | Author's own series (mix / playlist) | `GET` | `/api/v1/{platform}/mix/posts` | `{platform}.mix_posts` |
 | Author followers | `GET` | `/api/v1/{platform}/user/followers` | `{platform}.author_followers` |
 | Author following | `GET` | `/api/v1/{platform}/user/following` | `{platform}.author_following` |
-| Popular and rankings | `GET` | `/api/v1/{platform}/popular` | `{platform}.popular`, `.popular_weekly`, `.popular_precious` or `.ranking`, by board |
 | Related posts | `GET` | `/api/v1/{platform}/video/related` | `{platform}.related_posts` |
-| Author's series (mixes / playlists / seasons) | `GET` | `/api/v1/{platform}/user/mixes` | `{platform}.author_mixes` |
+| Author's series (mixes / playlists) | `GET` | `/api/v1/{platform}/user/mixes` | `{platform}.author_mixes` |
 | Sound detail | `GET` | `/api/v1/{platform}/music` | `{platform}.music_detail` |
 | Posts using a sound | `GET` | `/api/v1/{platform}/music/posts` | `{platform}.music_posts` |
 | Hashtag detail | `GET` | `/api/v1/{platform}/hashtag` | `{platform}.hashtag_detail` |
 | Posts under a hashtag | `GET` | `/api/v1/{platform}/hashtag/posts` | `{platform}.hashtag_posts` |
 | Search posts | `GET` | `/api/v1/{platform}/search/posts` | `{platform}.search_posts` |
 | Search accounts | `GET` | `/api/v1/{platform}/search/users` | `{platform}.search_authors` |
-| Live room | `GET` | `/api/v1/{platform}/live` | `{platform}.live_room`, and `bilibili.live_streams` for a Bilibili room that is on; `{platform}.live_room_by_id` on Douyin and TikTok when asked by `live_id` or a Douyin share link |
+| Live room | `GET` | `/api/v1/{platform}/live` | `{platform}.live_room`; `{platform}.live_room_by_id` when asked by `live_id` or a Douyin share link |
 | Live room audience ranking | `GET` | `/api/v1/{platform}/live/ranking` | `douyin.live_ranking` |
 | Whether live rooms are on air | `GET` | `/api/v1/{platform}/live/status` | `{platform}.live_status` |
 | Trending board | `GET` | `/api/v1/{platform}/trending` | `{platform}.trending` |
@@ -108,31 +104,17 @@ and the capability: no request id, and no scheduler endpoint of that name for th
 failure panel to match.
 
 **Author followers** and **Author following** are TikTok only. The registry declares
-`tiktok.author_followers` and `tiktok.author_following` and no Douyin or Bilibili
+`tiktok.author_followers` and `tiktok.author_following` and no Douyin
 equivalent. On Douyin the asymmetry is the
 platform's own — Douyin answers "not signed in" for a follow graph even to a
 healthy guest identity, and a route that submitted the task anyway would hand back
 an empty page and let you conclude the author has no followers. The Playground
 starts on Douyin, where both rows are greyed.
 
-Bilibili serves nine of the sixteen: post detail, comments, comment replies,
-author profile, author posts, an author's public folders (**Bookmark folders**,
-which on Bilibili takes the author), one folder's videos (**Saved posts (one
-folder)**), and the two entries no other platform has — **Video parts**, which
-lists a multi-part video's parts with their titles and lengths, and **Popular and
-rankings**. Every other entry answers `UNSUPPORTED_CONTENT` on Bilibili. Post
-detail there makes a second request for the playable file, which is scheduled,
-signed and written to the request log under its own name,
-`bilibili.content_streams`; if it fails the detail still comes back, without
-`media.video`. The [REST API guide](./11-api.md#bilibili) has the rest of what
-differs.
-
 The scheduler endpoint name is what the token bucket and the circuit breaker are
 keyed on, and it is the name the failure panel and the health table use. `POST
 /api/v1/parse` has no fixed one because the worker only learns which endpoint it
-needs after following the link. **Popular and rankings** has four: its `board`
-(`hot`, `weekly`, `precious` or `rank`) picks one of four upstream operations, each
-with its own circuit, so the health shown is the chosen board's.
+needs after following the link.
 
 The catalogue is a hand-written list of the read endpoints, not a rendering of the
 OpenAPI document — the rest of the API (identities, downloads, settings, archive)
@@ -144,23 +126,20 @@ Fields are grouped into three sections.
 
 **Target.** What you are asking about. Where two fields are alternatives —
 `url` or `aweme_id`, `url` or `sec_user_id` — exactly one has to be filled in,
-and the form says so on both if neither is. On Bilibili the same two fields take
-a bvid such as `BV1xx411c7mD` (an av number is accepted and converted) and the
-author's numeric `mid`. Some endpoints have a genuinely
+and the form says so on both if neither is. Some endpoints have a genuinely
 required field instead: `comment_id` for replies, `mix_id` for a mix,
-`collection_id` for a folder. On Bilibili, **Post detail** also takes `part`:
-which part of a multi-part video to return the stream of.
+`collection_id` for a folder.
 
 Placeholders follow the selected platform, and **Load a *platform* example** fills
 the target with a real, public post or author on it, so the first call made with
 it succeeds. It is not offered where no target can be named in advance — a
 comment, a folder, a mix. A parameter the selected platform's endpoint does not
 take is left out of the form rather than shown disabled: Douyin's folder list has
-no author field, and only Bilibili's comments take `sort`.
+no author field.
 
 **Paging.** `cursor` and `count`, on the endpoints that page. `count` is capped at
-the platform's own page ceiling, by the form and by the API: 50 on Douyin, 35 on
-TikTok, 20 on Bilibili. A larger `count` is a 400; the form used to allow 50
+the platform's own page ceiling, by the form and by the API: 50 on Douyin and 35
+on TikTok. A larger `count` is a 400; the form used to allow 50
 everywhere and leave the API to say so.
 
 **Request.** The envelope parameters every read endpoint accepts:
@@ -258,7 +237,7 @@ Two things can appear above them:
 - **A guest identity answered.** When `meta.guest_fallback` is set, no logged-in
   identity was available and a guest served the call, so the answer may hold less
   than a logged-in one would see: Douyin leaves an author's newest posts out of a
-  guest's first page, and Bilibili shows a guest three comments and no second page.
+  guest's first page.
   Nothing in the payload says so except that flag, which nothing used to read. The
   warning links to the platform's logged-in identities, to add one.
 - **Next.** A result that is one post offers **Download media** and **Open in
@@ -318,7 +297,7 @@ half of one compares with nothing.
 The parameters it picks out:
 
 `a_bogus`, `X-Bogus`, `X-Gnarly`, `X-Dynosaur`, `msToken`,
-`x-secsdk-web-signature`, `verifyFp`, `fp`, `uifid`, and Bilibili's `w_rid` and `wts`.
+`x-secsdk-web-signature`, `verifyFp`, `fp` and `uifid`.
 
 A **Read them back** button posts the whole signed URL and its User-Agent to
 `/api/v1/tools/decode` and renders the result inline — the same view the
@@ -418,7 +397,6 @@ platform refuses you, and all three are known here and were not guessable before
 2. **The User-Agent has to be the one it was hashed with.** Douyin and TikTok hash
    the UA into the signature. "The UA I am sending is not the UA I signed with" is the
    most common way a hand-built request fails while looking perfectly correct.
-   (Bilibili's WBI signature covers only the query and its timestamp.)
 3. **The jar has to be the identity's own.** The platform answers a *session*. A
    correct signature with no cookies gets `200` and an empty body.
 
@@ -484,13 +462,11 @@ outlives the tab.
 Five tabs over five API endpoints. These are the pieces the service uses on every
 request, published because this is an open-source project and people build on them.
 Everything here except the last tab is a pure function of what you type: no
-network, no identity, no request log row — apart from the two public keys a
-Bilibili signature needs, described below.
+network, no identity, no request log row.
 
 One warning is worth having before you start, because it is the first thing anyone
 hits: **a signature alone is not enough.** Douyin and TikTok answer a *session*, so a
-correct signature sent with no cookies gets `200` and an empty body, and a Bilibili
-request still has to carry a visitor id (`buvid3`) from a jar. The signing
+correct signature sent with no cookies gets `200` and an empty body. The signing
 tab says what else has to line up; the minting tab is what produces it.
 
 ### Sign a URL
@@ -499,18 +475,11 @@ tab says what else has to line up; the minting tab is what produces it.
 needs. For Douyin and TikTok it is pure arithmetic: nothing is fetched, no identity
 is spent, and the result depends only on what you send.
 
-For Bilibili it signs with WBI — `w_rid` and `wts` — computed natively from two
-public keys the site publishes. Those keys are fetched from the site's `nav`
-endpoint and cached for an hour per process, so this tab makes that one request at
-most hourly and spends no identity; if a refresh fails, keys up to a day old keep
-being used. This is the same native signer the worker uses: browser-rpc never
-signs Bilibili, whatever `signing.mode` says.
-
 | Field | Limit | Notes |
 | --- | --- | --- |
-| Platform | — | `douyin`, `tiktok` or `bilibili` |
+| Platform | — | `douyin` or `tiktok` |
 | API URL | 4096 chars | The full API URL including its query. Must start `http://` or `https://`. |
-| User-Agent | 512 chars | Douyin and TikTok hash it in; Bilibili's WBI does not. Leave blank for a Chrome default, which is echoed back. |
+| User-Agent | 512 chars | Douyin and TikTok hash it in. Leave blank for a Chrome default, which is echoed back. |
 | msToken | 512 chars | TikTok only. Sealed into the signature, so it must be the token the request will really carry — an invented value is worse than none. |
 | Cookie jar | 8192 chars | Any paste format: a `Cookie:` header, DevTools JSON, Netscape. Douyin computes `x-secsdk-web-signature` over the visitor id inside it. |
 
@@ -521,9 +490,8 @@ Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)
 ```
 
 **Start from an example.** One button per platform fills every field — Douyin's
-profile query and TikTok's post list, both taken from a real browser request, and
-Bilibili's video detail query (`/x/web-interface/wbi/view`), whose jar holds only
-a placeholder `buvid3`. Two things were removed on
+profile query and TikTok's post list, both taken from a real browser request. Two
+things were removed on
 purpose, and the removals are the lesson: the signature parameters are gone,
 because they are what this tool computes and pasting a stale one is the commonest
 way to get a `200` with an empty body; and the cookie *values* are placeholders,
@@ -594,9 +562,7 @@ with no cookies at all, `200` and an empty body.
 
 `POST /api/v1/tools/decode` — the inverse of the tab beside it, and the reason this
 project reversed these algorithms itself rather than vendoring somebody's port: an
-implementation you own can be explained. Also pure arithmetic, with one exception:
-a Bilibili URL carrying `w_rid` needs the two public WBI keys, which are not in the
-request, so they are taken from the same hourly cache the sign tab uses.
+implementation you own can be explained. Also pure arithmetic.
 
 Paste a whole signed URL and every signature parameter in it is decoded against the
 exact string that parameter seals. That is much the most useful form: only from a
@@ -611,9 +577,7 @@ you are sending is the one you signed with.
 **Read it as** is left on automatic by default, where the value is identified by
 properties no other parameter in the set has. Name it yourself when the shape is
 ambiguous: `a_bogus`, `X-Bogus`, `X-Gnarly`, `X-Dynosaur`, `msToken`,
-`x-secsdk-web-signature`, `verifyFp`, `w_rid`. A bare 32-digit hex value is the one
-shape two parameters share: automatic reads it as Douyin's `x-secsdk-web-signature`,
-so name a Bilibili `w_rid`, or better, paste the URL it came on.
+`x-secsdk-web-signature`, `verifyFp`.
 
 #### What "decode" means here
 
@@ -655,7 +619,6 @@ more confident than it should be:
 | `X-Dynosaur` | 32 | A 32-bit hash over query, User-Agent and body |
 | `X-Gnarly` | 128 | Whole md5s of query, body and User-Agent |
 | `x-secsdk-web-signature` | 128 | A whole md5 of the rebuilt preimage |
-| `w_rid` | 128 | A whole md5 of the sorted query and the mixin key |
 
 #### What each parameter yields
 
@@ -668,16 +631,13 @@ more confident than it should be:
 | `X-Dynosaur` | TikTok | Twenty-five fields: versions, counters, the page, WebGL/canvas/device hashes, a timestamp, four 32-bit hashes |
 | `msToken` | either | Length, padding and alphabet only. Issued, not computed. The length also identifies whose it is — a Douyin token in a TikTok request is 20 characters short and looks exactly like a signing bug until somebody counts them |
 | `x-secsdk-web-signature` | Douyin | The digest itself, and — when the visitor id and timestamp travel with it — the salt and the exact preimage its md5 covers |
-| `w_rid` | Bilibili | The digest, the `wts` clock beside it, and — when the keys could be had — the mixin key and the exact preimage: the query without `w_rid`, sorted and encoded as the page encodes it, then the key |
 | `verifyFp`, `fp`, `s_v_web_id` | Douyin | The prefix, the mint time as base36 milliseconds, and the random tail. A token minted long before the request carrying it is the shape of a jar that has been sitting in a file |
 
 Notes below a result explain what was verified. `checksum_verified` means every
 input to the internal fold is itself a field of the payload and they all agree, so
 the whole layout came back correctly. `noise_not_recoverable` means some bytes are
 drawn per call and carry nothing — two signatures made in the same millisecond
-differ in most of their bytes and mean the same thing. `wbi_keys_unavailable` means
-a `w_rid` came with its query but the WBI keys could not be fetched just then, so
-the check reads `not_supplied` rather than `differs`.
+differ in most of their bytes and mean the same thing.
 
 When a value cannot be read at all, the reason says why: `malformed` (with the
 structural test it failed appended), `one_way`, `not_computed`, or
@@ -692,24 +652,21 @@ it, which is what the Douyin and TikTok apps actually put on the clipboard.
 It reports the platform, what kind of resource the link names, the id, the handle
 where there is one, the canonical URL, whether it is a supported target at all, and
 whether it needs expanding. A recognised post link offers **Download media** and
-**Open in Library**, and a Douyin or Bilibili profile link the author in the
+**Open in Library**, and a Douyin profile link the author in the
 Library — the same buttons as the Playground's. A TikTok profile link yields the
 `@handle`, which is not the key the archive files an author under, so it offers
 neither.
 
 Which id you get differs by platform, because the endpoints differ: a Douyin
 profile link yields a `sec_user_id`, a TikTok one yields the `@handle`, because
-that is what TikTok's user-detail call accepts, and a Bilibili space link yields
-the numeric `mid` (Bilibili has no handles). A Bilibili video link yields the
-bvid, an av link included — the av number is converted to the bvid by arithmetic,
-not by a request. All of them come back under `resource_id`.
+that is what TikTok's user-detail call accepts. Both come back under
+`resource_id`.
 
-A short link (`v.douyin.com`, `vm.tiktok.com`, `b23.tv`, `bili2233.cn`) cannot be
+A short link (`v.douyin.com`, `vm.tiktok.com`) cannot be
 resolved without following
 it, and following it is a network call this endpoint promises not to make. Those
 come back with `needs_expansion: true` and no id; send them to `POST /api/v1/parse`
-instead — which is the Playground's first catalogue entry. A `bilibili.tv` link
-is not recognised at all: the international site is a different service.
+instead — which is the Playground's first catalogue entry.
 
 ### Batch
 
@@ -735,14 +692,14 @@ Each line comes back as one of:
 | --- | --- |
 | `link` | A recognised link, with platform, resource and id |
 | `short_link` | A recognised link whose target needs a network call |
-| `content_id` | A bare post id that checks out, or a bare Bilibili bvid |
+| `content_id` | A bare post id that checks out |
 | `bad_id` | A line of digits that cannot be a post id |
 | `unknown` | Not recognised as either |
 
 Douyin and TikTok mint post ids whose high 32 bits are the Unix second they were
 issued, so the table also shows when each such id was issued — read out of the id
 itself, not out of a request. It is at or a little before the publication time,
-never after. A bvid carries no such clock, so a Bilibili row has no issue time.
+never after.
 
 That check cannot tell a post that never existed from one that has been deleted: a
 plausible id is a plausible id. What it does is reject text that cannot be an id at
@@ -755,25 +712,20 @@ clipboard API, and says so when copying failed rather than claiming it worked.
 
 ### Mint an identity
 
-`POST /api/v1/tools/identity` — for Douyin and TikTok, drives a real browser to the
+`POST /api/v1/tools/identity` — drives a real browser to the
 platform and hands back the cookies it was issued. This is the half of the work
 that cannot be computed: `msToken` on TikTok and `UIFID_TEMP` on Douyin are issued
 by the platform to a browser that loaded its page. No algorithm produces them,
 which is why a signature alone is not enough.
 
-Bilibili needs no browser. Its guest is one plain HTTP request to the site's
-`/x/frontend/finger/spi`, which hands out `buvid3` and `buvid4`, made through
-this instance's own TLS-impersonating transport and behind the proxy you give.
-
-What a browser mint costs, plainly:
+What a mint costs, plainly:
 
 - **Tens of seconds.** A browser has to launch, load the page and wait for its
   scripts to finish setting cookies.
 - **`identity:manage` scope and the operator role.** Ordinary read keys do not
-  carry the scope, and a viewer's session is refused. This applies to Bilibili too.
-- **A `browser-rpc` service.** Without `DTK_BROWSER_RPC_URL` configured, a Douyin or
-  TikTok mint fails saying so and naming the setting; a Bilibili mint does not need
-  it. `browser-rpc` is the heaviest container in
+  carry the scope, and a viewer's session is refused.
+- **A `browser-rpc` service.** Without `DTK_BROWSER_RPC_URL` configured, a mint
+  fails saying so and naming the setting. `browser-rpc` is the heaviest container in
   the stack and is an optional compose profile; see [Installation](./02-installation.md).
 
 The optional **Proxy** field mints behind a given egress, and is worth setting:
@@ -794,11 +746,11 @@ different User-Agent is a weaker identity than no identity.
 
 | Tab | Endpoint | Scope needed | Network | Identity spent | Time |
 | --- | --- | --- | --- | --- | --- |
-| Sign a URL | `POST /api/v1/tools/sign` | any platform read scope (`douyin:read`, `tiktok:read` or `bilibili:read`) | none; for Bilibili, the two public keys at most hourly | none | instant |
+| Sign a URL | `POST /api/v1/tools/sign` | any platform read scope (`douyin:read` or `tiktok:read`) | none | none | instant |
 | Decode | `POST /api/v1/tools/decode` | any platform read scope | none | none | instant |
 | Parse a link | `GET /api/v1/tools/parse-url` | any platform read scope | none | none | instant |
 | Batch | `POST /api/v1/tools/parse-batch` | any platform read scope | none | none | instant |
-| Mint an identity | `POST /api/v1/tools/identity` | `identity:manage` and the operator role | a real browser session (Douyin, TikTok) or one HTTP request (Bilibili) | one minted jar handed to you | tens of seconds with a browser |
+| Mint an identity | `POST /api/v1/tools/identity` | `identity:manage` and the operator role | a real browser session | one minted jar handed to you | tens of seconds |
 
 All five are rate-limited like every other endpoint on this API.
 
@@ -928,7 +880,7 @@ curl -s -X POST "$DTK_URL/api/v1/tools/decode" \
 ```
 
 Mint a guest identity and keep it yourself — needs `identity:manage` and an operator, and takes tens
-of seconds (`{"platform":"bilibili"}` mints without a browser):
+of seconds:
 
 ```bash
 curl -s -X POST "$DTK_URL/api/v1/tools/identity" \

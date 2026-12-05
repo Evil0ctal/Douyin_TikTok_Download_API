@@ -1,8 +1,8 @@
 # Identities and proxies
 
 > **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)** —
-> a self-hosted Douyin, TikTok and Bilibili data API: REST, MCP and a web
-> console, with an identity pool that maintains itself.
+> a self-hosted Douyin and TikTok data API: REST, MCP and a web console,
+> with an identity pool that maintains itself.
 > [All docs](../README.md) · [中文](../zh/06-identities-and-proxies.md)
 
 The pool is the part of this system that decides whether it works at all. After
@@ -43,7 +43,7 @@ not try to "fix":
 | `fingerprint` | `browser_family`, `browser_major`, `user_agent`, `platform`, `screen`, `language`, `timezone`, and where the browser reported them, `hardware_concurrency` and `device_memory`. A TikTok identity also gains `device_id` the first time it is used: the device id TikTok issued its session, read off TikTok's home page and sent with every request after, see [Troubleshooting](./14-troubleshooting.md#a-tiktok-video-fails-with-a-row-of-answered-403). |
 | `proxy_id` | The exit this identity was minted or imported behind. `null` means the server's own egress. |
 | `authenticated` | True when the jar carried a session marker at import time. A statement about the paste, not about the account. |
-| `source` | `minted` (this instance produced it: a headless browser for Douyin and TikTok, one plain HTTP request for Bilibili) or `imported` (you pasted it). |
+| `source` | `minted` (this instance produced it, with a headless browser) or `imported` (you pasted it). |
 | `state` | `active`, `cooling`, `degraded`, `retired` - see below. |
 | `consecutive_fails` | Failure streak. Cleared by one success; nothing else clears it except a manual reset. |
 | `cooldown_until` | When a cooling or degraded identity becomes schedulable again. |
@@ -130,7 +130,6 @@ The cookie that decides it, per platform:
 | --- | --- | --- |
 | `tiktok` | `msToken` | 144 |
 | `douyin` | `UIFID_TEMP` | 32 |
-| `bilibili` | `buvid3` | 1 - present is enough |
 
 Douyin's value goes by more than one name: a minted identity holds `UIFID_TEMP`,
 a login exported from a browser holds `UIFID`, and the signer accepts a few
@@ -140,11 +139,6 @@ shows `UIFID_TEMP` only when the jar holds none. Earlier builds looked at
 `UIFID_TEMP` alone, so every Douyin login imported from a browser read
 `missing` (Missing) and the list hid it as a spent session - while the signer
 was signing with it all along.
-
-No bootstrap value of Bilibili's `buvid3` has been measured, so being present
-is enough. Earlier builds registered nothing for Bilibili and every Bilibili row
-read `unknown` (Unreadable) here - which on this column means "this build cannot
-tell", and that was not true of a cookie it refuses to import without.
 
 **Health** is how this identity's recent requests actually went. The column is
 computed from the same aggregate and the same two windows the scheduler ranks
@@ -246,7 +240,7 @@ At the top of the page, reading `GET /api/v1/admin/identities/pool`:
 - A login line per platform: how many logged-in identities rotation can reach,
   with the reserved, cooling and limited ones counted beside it. Where a platform
   has endpoints that refuse a guest (Douyin's author posts past their first page
-  and an author's likes on every page, Bilibili's comments past their first) and no login is in rotation, the line names those
+  and an author's likes on every page) and no login is in rotation, the line names those
   endpoints, says they will answer `IDENTITY_LOGIN_REQUIRED`, and offers
   **Import a login** preset to that platform. Until this line, that error was
   the first sign that the only imported login had been reserved, had cooled or
@@ -254,16 +248,12 @@ At the top of the page, reading `GET /api/v1/admin/identities/pool`:
 - A mint activity line per platform: what is being minted right now, that
   platform's share of the last 20 attempts as a strip of ticks with the reason
   in each tooltip, and the backoff when repeated failures have put the sweep to
-  sleep. Per platform because the worker rests the browser and the plain-HTTP
-  route separately; one shared strip read a down browser as Bilibili failing
-  too. It comes from the worker through Redis, because a failed mint writes no
+  sleep. It comes from the worker through Redis, because a failed mint writes no
   identity row - which is exactly why a pool that stubbornly will not refill used
   to look identical to one nobody asked to refill.
 - If `DTK_BROWSER_RPC_URL` is not set, Douyin and TikTok cannot be minted: their
   number editors disappear, their pools are whatever you import by hand, and
-  their thresholds have no effect. Bilibili's row stays editable and keeps
-  refilling, because its guests are minted without a browser (see [Bilibili
-  identities](#bilibili-identities)). The card says so.
+  their thresholds have no effect. The card says so.
 
 The refill job itself lives in the worker: it checks every platform once a
 minute and mints **one identity at a time**, holding a cross-process lock so
@@ -282,12 +272,12 @@ the pool alerts speak instead of adding fresh identities to be burned.
 | --- | --- |
 | State | `active` / `cooling` / `degraded` / `retired`, with **Reserved** or **Limited** under the badge when rotation does not hand the identity out everywhere. |
 | Health | The measured score, or "No traffic". |
-| Platform | Douyin, TikTok or Bilibili, by name. |
+| Platform | Douyin or TikTok, by name. |
 | Credential | The static session check described above. |
 | Identity id | The uuid, cut short where the column is narrow; a click copies the whole id and the drawer prints it in full. Not hideable - the id is what you paste into `?identity=`. |
 | Note | The operator's label on one line, cut short when it is long with the whole text on hover, or `—`. A column of its own rather than a line under the id, where it read as part of the id and went unnoticed; it is what tells three logins apart at a glance. Sortable, and matched by the search box. |
 | Proxy | The proxy's label when it has one, its id when it does not, "Server egress" when there is none. Never the URL, not even masked. |
-| Kind | Minted or Imported, then Guest or Logged in (with a lock). A login also says when it lapses - "expires in 3d", "expires in 5h" or "expired", the date on hover - highlighted inside a week, which is the time to re-import one. The date is read from the session cookie (`sid_guard`, or Bilibili's `SESSDATA`), so a session the platform ended early still shows its old date; **Check the login** is for that. Sorting puts logins first, soonest to lapse first. One column where Source and Logged in used to spend two on two words. |
+| Kind | Minted or Imported, then Guest or Logged in (with a lock). A login also says when it lapses - "expires in 3d", "expires in 5h" or "expired", the date on hover - highlighted inside a week, which is the time to re-import one. The date is read from the session cookie (`sid_guard`), so a session the platform ended early still shows its old date; **Check the login** is for that. Sorting puts logins first, soonest to lapse first. One column where Source and Logged in used to spend two on two words. |
 | Cooldown left | Time remaining, or `—`. |
 | Last used | Relative time, exact on hover. |
 | Consecutive fails, Minted | Hidden by default; enable them from the column menu. |
@@ -402,9 +392,9 @@ them apart.
 
 | Role | Meaning |
 | --- | --- |
-| `required` | This build refuses to use an identity without it. Today that is `ttwid` on Douyin and TikTok, and `buvid3` on Bilibili. |
-| `session` | Carries a logged-in session: `sessionid`, `sessionid_ss`, `sid_tt`, `sid_guard`, `uid_tt`, `sid_ucp_v1`, and Bilibili's `SESSDATA`. Bilibili's `bili_jct` and `DedeUserID` are shown here too, as part of a login, though neither proves one on its own. |
-| `useful` | Not required, but an identity carrying it is refused less often: `odin_tt`, `s_v_web_id`, `msToken`, `passport_csrf_token`, `tt_csrf_token`, `__ac_nonce`, Bilibili's `buvid4`, `b_nut`, `buvid_fp` and `_uuid`, plus the cookies this build's signer reads. |
+| `required` | This build refuses to use an identity without it. Today that is `ttwid` on Douyin and TikTok. |
+| `session` | Carries a logged-in session: `sessionid`, `sessionid_ss`, `sid_tt`, `sid_guard`, `uid_tt` and `sid_ucp_v1`. |
+| `useful` | Not required, but an identity carrying it is refused less often: `odin_tt`, `s_v_web_id`, `msToken`, `passport_csrf_token`, `tt_csrf_token` and `__ac_nonce`, plus the cookies this build's signer reads. |
 | `other` | Set by the platform and kept as received. Not something this build reads. |
 
 The per-cookie sentences are keyed by cookie name with the role's own sentence
@@ -481,13 +471,12 @@ The drawer reads the last week of `request_log` rows for this identity (up to
 
 ## Minting identities
 
-For Douyin and TikTok, minting drives a real headless browser through the
+Minting drives a real headless browser through the
 identity's own proxy, because the cookie set and the fingerprint have to come
 from the same session that will later use them. The exit's timezone and
 language are aligned with the proxy's GeoIP: a proxy in Germany paired with an
 `Asia/Shanghai` clock is a tell given away for free. The screen size is not
-derived from geography - it is whatever the real browser reports. Bilibili keeps
-the same rule without a browser; see [Bilibili identities](#bilibili-identities).
+derived from geography - it is whatever the real browser reports.
 
 It needs the `browser-rpc` container, which is optional by design and is the
 heaviest service in the stack:
@@ -506,7 +495,7 @@ pin](./02-installation.md#building-the-browser-image-the-cloakbrowser-pin) for
 why it is a commit rather than a tag, and how to build another one.
 
 Without any of it the Douyin and TikTok pools are whatever you import by hand,
-which is a supported mode, not an error. Bilibili goes on minting.
+which is a supported mode, not an error.
 
 From the console, **Mint identities** takes a platform, a count of 1 to 10, and
 optionally a proxy to mint behind. Each identity is submitted as its own task
@@ -514,8 +503,8 @@ optionally a proxy to mint behind. Each identity is submitted as its own task
 each takes seconds - tens of seconds is normal. Mints are serialized across the
 whole deployment, so a request for five identities runs five mints one after
 another; a job waits up to 180 seconds for its turn before giving up. The dialog
-offers only the platforms this instance can mint (`can_mint` per platform), names
-the others with a pointer to importing instead, and ends with one summary - "3
+offers only the platforms this instance can mint (`can_mint` per platform), points
+to importing when there are none, and ends with one summary - "3
 minted, 2 failed" and the worker's reason - rather than a toast per failure.
 
 When a mint produces nothing, the task fails with a reason code:
@@ -527,15 +516,12 @@ When a mint produces nothing, the task fails with a reason code:
 | `proxy_undecryptable` | The proxy URL could not be decrypted (wrong `DTK_SECRET_KEY`). Minting direct instead would bind the identity to an exit it will never use. |
 | `rpc_unavailable` | The browser container did not answer. |
 | `unusable_fingerprint` | The browser reported a fingerprint with no usable version, so the identity was refused rather than paired with a guessed TLS profile. |
-| `mint_refused` | Bilibili only: the site did not hand out a guest session this time. The refill job backs off and tries again. |
 | `busy` / `locked` | Another mint holds the lock. Retryable; the API answers `429` with a 30-second `Retry-After`. |
 
 A failed *automatic* mint slows the sweep down with an exponential backoff (60 s
 doubling to a 1 h ceiling, cleared by the next success). A failed *hand-pressed*
 mint deliberately does not touch that counter, so a burst of button presses
-against a down browser cannot silence automatic refill for an hour. The backoff
-is kept per minting route - the browser, or Bilibili's plain request - so a
-browser container that is down no longer stops Bilibili refilling.
+against a down browser cannot silence automatic refill for an hour.
 
 ## Importing cookies you already have
 
@@ -567,18 +553,14 @@ anything is stored it reports:
 - which platform the cookie names point at. When that is not the platform
   chosen in the dialog, it says so and offers **Switch to ...** - offered, not
   done, because switching under someone still typing would re-judge their
-  paste. The dialog used to open on Douyin whatever was pasted, so a Bilibili
-  jar was judged against Douyin's required cookies and refused for a `ttwid` it
-  was never going to have. Each platform's box also lists the cookies it needs;
+  paste. Each platform's box also lists the cookies it needs;
 - every cookie name, its role for the chosen platform as the server judges it,
   and a masked value (the console never receives the real ones);
 - the inferred browser family and major version, from the User-Agent you supply.
   Edge and Opera map onto Chrome, which is their real TLS profile;
 - whether the jar carries a logged-in session;
-- for a logged-in jar, the expiry read out of `sid_guard` (Douyin, TikTok) or
-  `SESSDATA` (Bilibili);
-- missing required cookies - without `ttwid` (Douyin, TikTok) or `buvid3`
-  (Bilibili) the jar cannot be stored at all;
+- for a logged-in jar, the expiry read out of `sid_guard`;
+- missing required cookies - without `ttwid` the jar cannot be stored at all;
 - warnings, as stable codes plus a sentence: `no_cookies`,
   `logged_in_session`, `unknown_browser`, `no_useful_cookies`.
 
@@ -626,8 +608,8 @@ without reading.
 - A pinned request is never served from another identity and never from the
   response cache. The answer is only correct when it comes from that session.
 - The worker warns 3 days before an imported session expires (a
-  `cookie_expiring` notification), using the expiry it read out of `sid_guard`,
-  or Bilibili's `SESSDATA`. That turns a silent mass failure into a warning days
+  `cookie_expiring` notification), using the expiry it read out of `sid_guard`.
+  That turns a silent mass failure into a warning days
   ahead of time.
 
 Guest identities are cheap and disposable: when one burns, the pool mints
@@ -656,8 +638,8 @@ and watched the author feed stop using it: the feed never names an identity, and
 The middle choice opens a checklist of the platform's endpoints. The ones a guest
 is short-changed on are marked **Needs a login**, **Later pages need a login** or
 **Fuller with a login**, with what a guest gets instead on hover; today that is
-Douyin's author posts and Bilibili's comments and a comment's replies, all three
-**Later pages need a login**, and Douyin's author likes, **Needs a login**. **Only the ones that need a login** ticks the
+Douyin's author posts, **Later pages need a login**, and Douyin's author likes,
+**Needs a login**. **Only the ones that need a login** ticks the
 marked ones and nothing else; **All** and **None** do what they say. Endpoints
 that answer only about the identity asking - bookmarks, and Douyin's bookmark
 folders - are not listed: they always need `identity=`, so rotation never
@@ -726,13 +708,6 @@ on one author of fifteen whose likes were public:
 
 Until 5.1.6 these went to guests, so every author's likes read as private.
 
-Bilibili does the same with a video's comments. Measured on 2026-10-18:
-
-| Request | What a guest gets | What dtk does |
-| --- | --- | --- |
-| First page of `/api/v1/bilibili/video/comments` | The three hottest comments, and word that this is the last page | Uses a logged-in identity whenever rotation has one. With none, a guest answers, the result carries `meta.guest_fallback: true`, and that answer is not cached |
-| Any later page | Nothing - it was told the first page was the last | Logged-in identities only. With none, `IDENTITY_LOGIN_REQUIRED` (503) at once |
-
 TikTok does the same with its search. Measured on 2026-10-20, and the post search again on 2026-11-02:
 
 | Request | What a guest gets | What dtk does |
@@ -745,13 +720,10 @@ A signed-in TikTok search has not been measured, so how much more a login gets
 there is not known.
 
 Everything else gives a guest the same answer as a login. On Douyin that is
-single posts, profiles, and comments and their pages; all of TikTok but its
-search; and on Bilibili everything but the comment list and a comment's replies
-past their first page - a guest is served the first page of replies, up to 20,
-and nothing after it, so later pages of replies need a login just as comments
-do. Sounds, hashtags, mixes, live rooms - by link, by broadcast, many at once,
-and a Douyin room's audience ranking - related posts and trending boards, and
-Bilibili's search, were measured with guests only: a guest got a full answer,
+single posts, profiles, and comments and their pages; and all of TikTok but
+its search. Sounds, hashtags, mixes, live rooms - by link, by broadcast, many at
+once, and a Douyin room's audience ranking - related posts and trending boards
+were measured with guests only: a guest got a full answer,
 so they are treated the same way. The one thing a guest was not told is the
 score beside each place on that ranking, and no score is returned to anyone.
 
@@ -782,7 +754,7 @@ whether an identity was logged in. On Douyin, page 2 went to a guest, came back 
 idle. The first page came from a guest too, and was missing the newest posts.
 
 An identity counts as logged in when its jar carried a session cookie
-(`sessionid` and the like, `SESSDATA` on Bilibili) at import - **Logged in** in
+(`sessionid` and the like) at import - **Logged in** in
 the Kind column, and the table's login filter. A session that
 lapses later still counts, and its refusals cool it like any other; **Check the
 login** in the drawer tells you which it is.
@@ -820,50 +792,7 @@ naming the imported identity whose list you want, or the request is refused
 with `INVALID_PARAM` on the `identity` field; the answer is not cached, because
 it is that account's alone. Without the rule, an unpinned call would have
 returned whichever account rotation drew, and the shared cache would then have
-served that account's list to the next caller. Bilibili has neither: it does not
-serve `/user/bookmarks`, and its `/user/collections` names an author and lists
-that author's public folders.
-
-## Bilibili identities
-
-Bilibili is the platform whose guest session is plain HTTP rather than something
-a page script hands to a browser, and the pool treats it accordingly.
-
-- **Minted without a browser.** A guest's `buvid3` and `buvid4` are the answer
-  to one request, the site's own `/x/frontend/finger/spi`, made through this
-  instance's TLS-impersonating transport and behind the identity's proxy. The
-  session is still created by the same client, from the same exit, that will
-  later spend it - the rule the browser path keeps. So an install with no
-  browser container still keeps a Bilibili pool: the refill job, the **Mint
-  identities** dialog and `dtk identity mint` all mint it, the refill card
-  shows Bilibili as mintable, and since the refill
-  job backs off per minting route, a browser container that is down does not
-  stop Bilibili refilling.
-- **Its own marks.** `pool.bilibili.min_size` and `pool.bilibili.target_size`
-  follow the same rules as the other platforms': `-1` follows the global value,
-  `0` turns automatic minting off.
-- **Importing.** A Bilibili jar needs `buvid3`, or it cannot be stored.
-  `SESSDATA` marks it as a logged-in session - treat it like the account's
-  password - and carries its own expiry, which the table shows and the
-  `cookie_expiring` warning uses. `buvid4`, `b_nut`, `buvid_fp` and `_uuid` are
-  worth bringing along.
-- **Checking the login.** **Check the login** asks Bilibili's
-  `/x/web-interface/nav`, which really does tell a live login apart: `live`,
-  with the account's mid, when it answers `isLogin: true`; `signed_out` for a
-  guest or a lapsed session.
-- **What a login is for.** Comments: a guest gets the three hottest and nothing
-  more (see [What needs a logged-in identity](#what-needs-a-logged-in-identity)).
-  Later pages of a comment's replies need one too. To keep an imported account
-  for those, **Only the ones that need a login** in the Rotation card ticks
-  `bilibili.comments` and `bilibili.comment_replies`; the rotation call above
-  takes the same list.
-- **The uploader video list is the endpoint Bilibili guards hardest.** A burst
-  of requests to `/api/v1/bilibili/user/posts` from one egress gets HTTP 412
-  pages for a few minutes whatever the headers (measured), which this instance
-  reports as `UPSTREAM_RISK_CONTROL` and answers by cooling the identity. Its
-  token bucket is the slowest of any Bilibili endpoint; spreading requests out
-  and putting identities behind proxies is what helps. See
-  [Troubleshooting](./14-troubleshooting.md#http-412-on-a-bilibili-uploaders-video-list).
+served that account's list to the next caller.
 
 ## Exporting and restoring identity bundles
 
@@ -1086,8 +1015,8 @@ it to two lines), the probe result when there is one, the identities bound to it
 identity, and marked when kept out of rotation), and the last 24 hours of
 requests that went out through it, with **View requests** linking to
 `/logs?tab=requests&proxy_id=`. That last part is the evidence when a platform
-starts refusing an egress: a Bilibili 412 is a verdict on an address, and every
-identity behind one proxy shares it. Test, Edit and Delete are in the drawer's
+starts refusing an egress: a block on an address is not a verdict on a cookie,
+and every identity behind one proxy shares the address. Test, Edit and Delete are in the drawer's
 footer. Every write on this page takes the operator role, so below it Add, Bulk
 import, Test, Edit, Delete and row selection are hidden; the list and the drawer
 stay readable.
@@ -1268,14 +1197,7 @@ refill lazily from elapsed time and idle ones expire after 24 hours.
 | `douyin.author_posts`, `douyin.author_likes` and the TikTok equivalents | 3 | 0.12 | 1.8 |
 | `tiktok.author_followers`, `tiktok.author_following` | 3 | 0.12 | 1.8 |
 | `tiktok.search_posts`, `tiktok.search_authors` | 2 | 0.08 | 1.8 |
-| `douyin.session_check`, `tiktok.session_check`, `bilibili.session_check` | 3 | 0.20 | 1.0 |
-| `bilibili.content_detail`, `bilibili.content_streams` | 5 | 0.30 | 1.0 |
-| `bilibili.author_profile` | 4 | 0.20 | 1.0 |
-| `bilibili.related_posts`, `bilibili.live_room` | 4 | 0.20 | 1.2 |
-| `bilibili.trending`, `bilibili.live_streams` | 4 | 0.20 | 1.0 |
-| `bilibili.comments`, `bilibili.comment_replies`, `bilibili.author_collections`, `bilibili.collection_posts`, `bilibili.author_mixes`, `bilibili.mix_posts` | 3 | 0.15 | 1.2 |
-| `bilibili.author_posts` | 2 | 0.08 | 1.8 |
-| `bilibili.search_posts`, `bilibili.search_authors` | 2 | 0.08 | 1.5 |
+| `douyin.session_check`, `tiktok.session_check` | 3 | 0.20 | 1.0 |
 | anything unregistered (`default`) | 3 | 0.15 | 1.5 |
 
 Read a refill rate as "one request every 1/rate seconds, per identity": 0.12/s is
@@ -1351,8 +1273,8 @@ switch and the setting it writes cannot disagree about what a path is called.
 - **Each open endpoint says which platforms it serves**, in the warning card
   that lists them and in the confirmation. A route with `{platform}` in its path
   serves every platform this build supports, including any added later - an
-  endpoint opened before 5.1.6 began spending a Bilibili pool the day Bilibili
-  shipped, and nothing on this page said so. The warning card also has **Close
+  endpoint opened today would start spending a new platform's pool the day that
+  platform shipped, and nothing on this page would say so. The warning card also has **Close
   all**, which asks first.
 - **Admin, authentication and setup paths can never be opened.** `/api/v1/admin`,
   `/api/v1/auth` and `/api/setup` are refused by the server whatever the setting
@@ -1362,8 +1284,8 @@ switch and the setting it writes cannot disagree about what a path is called.
   log in to reach the login endpoint). They are listed separately as "No
   credential", not counted into the warning, and no switch here closes them.
   None of them fetch anything, so none of them spend the pool.
-- An anonymous caller gets read scopes only (`douyin:read`, `tiktok:read`,
-  `bilibili:read`), never admin and never write, and is rate limited **by client
+- An anonymous caller gets read scopes only (`douyin:read`, `tiktok:read`),
+  never admin and never write, and is rate limited **by client
   address** rather than by key, using `api.default_rate_limit_per_min` (default
   120). Behind Docker's userland proxy every caller can look like the bridge
   gateway, which degrades that to one shared bucket - stricter, not looser.
@@ -1385,10 +1307,6 @@ one request at a time overall.
 | Read profiles | `*.author_profile` (0.20/s) | ~12 / minute | ~5 identities |
 | Page through comments | `*.comments` (0.15/s) | ~9 / minute | ~7 identities |
 | Walk an author's posts | `*.author_posts` (0.12/s) | ~7 / minute | ~9 identities |
-
-Bilibili's rates are the same except for an uploader's video list,
-`bilibili.author_posts`, at 0.08/s: about 5 a minute, so about 13 identities for
-one request a second.
 
 Then add headroom, because the pool is not always all there:
 
@@ -1434,7 +1352,7 @@ docker compose -p dtk -f docker/compose.yml exec api dtk identity list --platfor
 | Command | What it does |
 | --- | --- |
 | `dtk identity list [--platform P] [--state S] [--limit N]` | Identities with state, browser, proxy, streak, cooldown and last use. Cookie jars never appear. |
-| `dtk identity mint --platform P [--count N] [--proxy ID]` | Mint 1 to 20: Bilibili over plain HTTP, Douyin and TikTok through browser-rpc. For those two it fails with an actionable message when `DTK_BROWSER_RPC_URL` is unset. |
+| `dtk identity mint --platform P [--count N] [--proxy ID]` | Mint 1 to 20 through browser-rpc. Fails with an actionable message when `DTK_BROWSER_RPC_URL` is unset. |
 | `dtk identity test <id> [--url URL] [--timeout S]` | One real signed request. No lease, no quota, no bookkeeping. |
 | `dtk identity retire <id> [--reason TEXT]` | Retire and wipe. Retiring twice is refused rather than overwriting the original reason. |
 | `dtk proxy list [--healthy]` | Proxies with masked URLs, geography and probe state. An unprobed proxy reads `unchecked`, not `healthy`. |
@@ -1457,7 +1375,7 @@ other setting in [Configuration](./03-configuration.md).
 | --- | --- | --- |
 | `pool.min_size` | 3 | Low-water mark per platform. Below it, the refill job mints. |
 | `pool.target_size` | 8 | What it tops up to. Clamped up to `min_size` if set lower. |
-| `pool.<platform>.min_size` | -1 | This platform's own mark (`douyin`, `tiktok` or `bilibili`). -1 follows `pool.min_size`; 0 turns automatic minting and pool alerts off for the platform. |
+| `pool.<platform>.min_size` | -1 | This platform's own mark (`douyin` or `tiktok`). -1 follows `pool.min_size`; 0 turns automatic minting and pool alerts off for the platform. |
 | `pool.<platform>.target_size` | -1 | This platform's own target. -1 follows `pool.target_size`. |
 | `pool.<platform>.guests_first` | true | This platform's endpoints that need no login are answered by guest identities first, and by a login only when no guest can take the request - none in rotation for them, or every one busy or out of quota. Endpoints that need a login are unaffected. Off, logins and guests share them by recency. Read on every request. |
 | `pool.max_fail_streak` | 3 | Failure streak at which an identity stops counting towards the pool level, so the filler replaces it instead of counting it. |

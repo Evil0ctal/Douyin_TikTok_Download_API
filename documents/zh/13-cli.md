@@ -1,7 +1,7 @@
 # 命令行参考
 
 > **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)** ——
-> 自部署的抖音 / TikTok / B 站数据接口服务：REST、MCP 和 Web 控制台，身份池自维护。
+> 自部署的抖音 / TikTok 数据接口服务：REST、MCP 和 Web 控制台，身份池自维护。
 > [文档首页](../README.zh-CN.md) · [English](../en/13-cli.md)
 
 `dtk` 是随应用镜像一起发布的运维与救援命令行工具。读完本文你会知道如何在运行中的部署里调用它、每条命令和每个选项的作用，以及哪些命令可以随手对线上实例执行、哪些只有在出事时才该动。
@@ -179,7 +179,7 @@ dtk fetch [OPTIONS] {url}
 
 | 参数 / 选项 | 类型 | 默认值 | 含义 |
 |---|---|---|---|
-| `url` | 字符串，必填 | — | 抖音、TikTok 或 B 站链接，或者粘贴过来的分享文案 |
+| `url` | 字符串，必填 | — | 抖音或 TikTok 链接，或者粘贴过来的分享文案 |
 | `--raw` | 开关 | 关 | 输出中一并带上平台自己的原始 payload |
 | `--json` | 开关 | 关 | 只打印 JSON 结果，便于管道处理 |
 | `--identity` | 字符串 | 下一个身份 | 指定使用某个身份。**必须是完整 UUID**，不能用表格里那 8 位前缀 |
@@ -240,7 +240,7 @@ dtk diagnose [OPTIONS]
 | `--json` | 开关 | 关 | 以 JSON 而非表格输出报告 |
 | `--output`、`-o` | 路径 | 无 | 同时把文本报告写入文件 |
 | `--skip-smoke` | 开关 | 关 | 不做端到端请求 |
-| `--platform` | `douyin` \| `tiktok` \| `bilibili` | 自动 | 冒烟测试用哪个平台。自动时选轮换中身份最多的平台；一个身份都没有时，配置了浏览器选抖音，否则选 B 站 |
+| `--platform` | `douyin` \| `tiktok` | 自动 | 冒烟测试用哪个平台。自动时选轮换中身份最多的平台；一个身份都没有时选抖音 |
 | `--smoke-url` | 字符串 | 该平台内置链接 | 冒烟测试使用的链接 |
 | `--probe-url` | 字符串 | `https://api.ipify.org?format=json` | 报告代理出口地址的服务。注意这**不是** `dtk proxy test` 用的默认值，后者是 `https://ipinfo.io/json` |
 
@@ -249,10 +249,10 @@ dtk diagnose [OPTIONS]
 | # | 步骤 | 检查什么 |
 |---|---|---|
 | 1 | `components` | Postgres、Redis、browser-rpc 是否可达；本部署配置了下载器和转写服务的话，它们也要可达 |
-| 2 | `egress` | 本机能否直连抖音、TikTok 和 B 站的域名 |
+| 2 | `egress` | 本机能否直连抖音和 TikTok 的域名 |
 | 3 | `proxies` | 逐个代理：连通性和出口 IP。它显示的国家是代理行上已经存好的那个，不是新做一次 GeoIP 查询 |
 | 4 | `pool` | 有多少可用身份，最老的一个有多陈旧 |
-| 5 | `signing` | 纯 Python 签名与 browser-rpc 的签名比对，抖音和 TikTok 各一次——就是生产环境里 registry 跑的那套影子对比。B 站不参与比对，因为 browser-rpc 从不为它签名 |
+| 5 | `signing` | 纯 Python 签名与 browser-rpc 的签名比对，抖音和 TikTok 各一次——就是生产环境里 registry 跑的那套影子对比 |
 | 6 | `smoke` | 一条固定的公开链接走完整条流水线 |
 
 ```bash
@@ -678,7 +678,7 @@ dtk identity list [OPTIONS]
 
 | 选项 | 类型 | 默认值 | 含义 |
 |---|---|---|---|
-| `--platform` | `douyin` \| `tiktok` \| `bilibili` | 全部 | 只看这个平台 |
+| `--platform` | `douyin` \| `tiktok` | 全部 | 只看这个平台 |
 | `--state` | `minting` \| `active` \| `cooling` \| `degraded` \| `retired` | 全部 | 只看处于该状态的身份 |
 | `--limit` | 整数，1–500 | `50` | 显示行数 |
 
@@ -703,13 +703,11 @@ dtk identity mint [OPTIONS]
 
 | 选项 | 类型 | 默认值 | 含义 |
 |---|---|---|---|
-| `--platform` | `douyin` \| `tiktok` \| `bilibili`，**必填** | — | 为哪个平台铸造 |
+| `--platform` | `douyin` \| `tiktok`，**必填** | — | 为哪个平台铸造 |
 | `--count` | 整数，1–20 | `1` | 铸造几个 |
 | `--proxy` | 字符串（完整 UUID） | 一个空闲代理 | 指定代理，而不是自动挑一个空闲的 |
 
-抖音和 TikTok 通过 browser-rpc 铸造。B 站的铸造方式和身份池填充器一样：经所选代理向 B 站发一次普通 HTTP 请求，不涉及浏览器；见[身份与代理](./06-identities-and-proxies.md#b-站身份)。5.1.6 之前这条命令只认 browser-rpc，会拒绝 B 站。
-
-铸造抖音和 TikTok 需要 `DTK_BROWSER_RPC_URL`。没有它时命令以退出码 1 失败，并告诉你去设置它或者改为导入 Cookie：
+两个平台都通过 browser-rpc 铸造，所以需要 `DTK_BROWSER_RPC_URL`。没有它时命令以退出码 1 失败，并告诉你去设置它或者改为导入 Cookie：
 
 ```text
 error browser-rpc is not configured
@@ -725,7 +723,7 @@ docker compose -p dtk -f docker/compose.yml exec api \
 
 每个身份终身绑定一个代理。不指定 `--proxy` 时，会挑一个在该平台上还没有身份的代理——两个身份在同一平台共用一个出口地址，正是身份池要避免的那种关联。如果一个代理都没有，身份会以 `direct` 铸造出来——能用，但等池子忙起来就是关联风险。
 
-代价（抖音和 TikTok）：铸造要驱动一个真实的无头浏览器。`browser-rpc` 容器是整个栈里最重的东西（实测预热状态下常驻 2.57 GiB、CPU 占用相当于六个核），`--count 20` 就是二十次页面加载。这不是能放进循环里跑的命令。B 站的铸造只是一次小请求，但它仍然是从那个代理的地址发往 B 站的一次请求。
+代价：铸造要驱动一个真实的无头浏览器。`browser-rpc` 容器是整个栈里最重的东西（实测预热状态下常驻 2.57 GiB、CPU 占用相当于六个核），`--count 20` 就是二十次页面加载。这不是能放进循环里跑的命令。
 
 ### `dtk identity retire`
 

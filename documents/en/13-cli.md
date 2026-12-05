@@ -1,8 +1,8 @@
 # CLI reference
 
 > **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)** —
-> a self-hosted Douyin, TikTok and Bilibili data API: REST, MCP and a web
-> console, with an identity pool that maintains itself.
+> a self-hosted Douyin and TikTok data API: REST, MCP and a web console,
+> with an identity pool that maintains itself.
 > [All docs](../README.md) · [中文](../zh/13-cli.md)
 
 `dtk` is the operations and rescue command line that ships inside the application image. After reading this you will know how to reach it on a running deployment, what every command and option does, and which commands are safe to fire at a live instance versus which ones you only reach for during an incident.
@@ -180,7 +180,7 @@ dtk fetch [OPTIONS] {url}
 
 | Argument / option | Type | Default | Meaning |
 |---|---|---|---|
-| `url` | string, required | — | A Douyin, TikTok or Bilibili link, or pasted share text |
+| `url` | string, required | — | A Douyin or TikTok link, or pasted share text |
 | `--raw` | flag | off | Include the platform's own payload in the output |
 | `--json` | flag | off | Print only the JSON result, for piping |
 | `--identity` | string | next identity | Use this identity. **Must be the full UUID**, not the 8-character prefix the tables print |
@@ -241,7 +241,7 @@ dtk diagnose [OPTIONS]
 | `--json` | flag | off | Print the report as JSON instead of a table |
 | `--output`, `-o` | path | none | Also write the text report to a file |
 | `--skip-smoke` | flag | off | Do not make the end-to-end request |
-| `--platform` | `douyin` \| `tiktok` \| `bilibili` | automatic | Platform for the smoke test. Automatic is the platform with the most identities in rotation; with none, Douyin when a browser is configured and Bilibili when not |
+| `--platform` | `douyin` \| `tiktok` | automatic | Platform for the smoke test. Automatic is the platform with the most identities in rotation; with none, Douyin |
 | `--smoke-url` | string | the built-in link for that platform | Link to use for the smoke test |
 | `--probe-url` | string | `https://api.ipify.org?format=json` | Service that reports a proxy's exit address. Note that this is **not** the default `dtk proxy test` uses, which is `https://ipinfo.io/json` |
 
@@ -250,10 +250,10 @@ The six steps, in order:
 | # | Step | What it checks |
 |---|---|---|
 | 1 | `components` | Postgres, Redis and browser-rpc are reachable, and so are the downloader and the transcriber where this deployment configures them |
-| 2 | `egress` | This machine can reach Douyin's, TikTok's and Bilibili's domains directly |
+| 2 | `egress` | This machine can reach Douyin's and TikTok's domains directly |
 | 3 | `proxies` | Each proxy: reachability and exit IP. The country it shows is the one already stored on the proxy row, not a fresh GeoIP lookup |
 | 4 | `pool` | How many usable identities there are, and how stale the oldest is |
-| 5 | `signing` | The pure-Python signature against browser-rpc's, for Douyin and TikTok — the same shadow comparison the registry runs in production. Bilibili is not compared, because browser-rpc never signs it |
+| 5 | `signing` | The pure-Python signature against browser-rpc's, for Douyin and TikTok — the same shadow comparison the registry runs in production |
 | 6 | `smoke` | One fixed public link through the whole pipeline |
 
 ```bash
@@ -679,7 +679,7 @@ dtk identity list [OPTIONS]
 
 | Option | Type | Default | Meaning |
 |---|---|---|---|
-| `--platform` | `douyin` \| `tiktok` \| `bilibili` | all | Only this platform |
+| `--platform` | `douyin` \| `tiktok` | all | Only this platform |
 | `--state` | `minting` \| `active` \| `cooling` \| `degraded` \| `retired` | all | Only identities in this state |
 | `--limit` | int, 1–500 | `50` | Rows to show |
 
@@ -704,13 +704,11 @@ dtk identity mint [OPTIONS]
 
 | Option | Type | Default | Meaning |
 |---|---|---|---|
-| `--platform` | `douyin` \| `tiktok` \| `bilibili`, **required** | — | Platform to mint for |
+| `--platform` | `douyin` \| `tiktok`, **required** | — | Platform to mint for |
 | `--count` | int, 1–20 | `1` | How many to mint |
 | `--proxy` | string (full UUID) | a free proxy | Use this proxy instead of picking a free one |
 
-Douyin and TikTok are minted through browser-rpc. Bilibili is minted the way the pool filler mints it: one plain HTTP request to Bilibili, through the chosen proxy, with no browser involved; see [Identities and proxies](./06-identities-and-proxies.md#bilibili-identities). Before 5.1.6 this command only knew browser-rpc and refused Bilibili.
-
-For Douyin and TikTok it requires `DTK_BROWSER_RPC_URL`. Without it the command fails with exit 1 and tells you to set it or import cookies instead:
+Both platforms are minted through browser-rpc, so it requires `DTK_BROWSER_RPC_URL`. Without it the command fails with exit 1 and tells you to set it or import cookies instead:
 
 ```text
 error browser-rpc is not configured
@@ -726,7 +724,7 @@ Output columns: `id` (full), `proxy`, `exit ip`, `cookies` (names only).
 
 Each identity is bound to one proxy for life. When `--proxy` is not given, a proxy with no identity on that platform yet is chosen, because two identities sharing an exit address on the same platform is exactly the correlation the pool exists to avoid. If there are no proxies at all, the identity is minted `direct` — usable, and a correlation risk once the pool is busy.
 
-Cost, for Douyin and TikTok: minting drives a real headless browser. The `browser-rpc` container is the heaviest thing in the stack (measured at 2.57 GiB resident and six cores' worth of CPU while warm), and `--count 20` is twenty page loads. This is not a command to run in a loop. A Bilibili mint is one small request, but it is still a request to Bilibili from that proxy's address.
+Cost: minting drives a real headless browser. The `browser-rpc` container is the heaviest thing in the stack (measured at 2.57 GiB resident and six cores' worth of CPU while warm), and `--count 20` is twenty page loads. This is not a command to run in a loop.
 
 ### `dtk identity retire`
 

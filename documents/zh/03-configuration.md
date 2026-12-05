@@ -1,7 +1,7 @@
 # 配置参考
 
 > **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)** ——
-> 自部署的抖音 / TikTok / B 站数据接口服务：REST、MCP 和 Web 控制台，身份池自维护。
+> 自部署的抖音 / TikTok 数据接口服务：REST、MCP 和 Web 控制台，身份池自维护。
 > [文档首页](../README.zh-CN.md) · [English](../en/03-configuration.md)
 
 读完本文，你会知道哪些配置需要重启、哪些不需要，如何从控制台、命令行或 API 三个入口读取和修改不需要重启的那些，以及配置表里全部 65 个配置项各自的作用。
@@ -53,7 +53,7 @@
 | `DTK_BIND_PORT` | `8000` | API 监听端口。 |
 | `DTK_LOG_LEVEL` | `info` | 日志级别，透传给 uvicorn。 |
 | `DTK_LOG_JSON` | `true` | 结构化 JSON 日志。想在终端看人类可读的日志就设为 `false`。 |
-| `DTK_BROWSER_RPC_URL` | 空 | 无头浏览器服务的地址，例如 `http://browser-rpc:9000`。留空表示关闭抖音和 TikTok 的自动铸造，这两个身份池只能靠手工导入的 cookie——这是受支持的降级模式，不是错误。B 站访客身份的铸造不需要浏览器，所以无论如何这个池子都会继续补充。 |
+| `DTK_BROWSER_RPC_URL` | 空 | 无头浏览器服务的地址，例如 `http://browser-rpc:9000`。留空表示关闭抖音和 TikTok 的自动铸造，这两个身份池只能靠手工导入的 cookie——这是受支持的降级模式，不是错误。 |
 | `DTK_BACKUP_DIR` | `backups` | 备份归档的写入与列出目录。API 与 worker 必须一致：worker 写归档，API 负责列出和下载。容器镜像是只读的，所以 compose 把它指向一个共享卷。 |
 | `DTK_DOWNLOADER_URL` | 空 | Go 媒体下载器的地址，例如 `http://downloader:9100`。留空则完全关闭媒体下载，此时 `POST /api/v1/downloads` 返回 501 并给出可操作的提示，其他功能不受影响。 |
 | `DTK_DOWNLOADER_TOKEN` | 空 | 该 sidecar 的可选共享密钥。它所在的内部网络没有别的容器，所以这属于纵深防御而非边界本身；留空表示 sidecar 不做任何校验。 |
@@ -271,10 +271,10 @@ curl -X PUT http://127.0.0.1:8000/api/v1/admin/settings/cache.content_ttl \
 | --- | --- | --- | --- |
 | `pool.min_size` | `3` | 每个平台的身份数下限。低于此值会告警并触发铸造。 | 突发流量经常把池子打空时调大；不要超过 `target_size`。 |
 | `pool.target_size` | `8` | 身份池为每个平台维持的目标数量。 | 想要更高吞吐就调大，代价是更多铸造与更多代理。小于 `min_size` 的值会被忽略。 |
-| `pool.douyin.min_size` / `pool.tiktok.min_size` / `pool.bilibili.min_size` | `-1` | 单个平台自己的下限。`-1` 沿用 `pool.min_size`；`0` 关闭这个平台的自动铸造，同时不再发出它的 `pool_empty` / `pool_below_min` 告警。导入的和手动铸造的身份照常可用。 | 把不用的平台设成 `0`，比如服务器访问不到 TikTok 时的 TikTok。小于 `-1` 的值会被拒绝。 |
-| `pool.douyin.target_size` / `pool.tiktok.target_size` / `pool.bilibili.target_size` | `-1` | 单个平台自己的补充目标。`-1` 沿用 `pool.target_size`。低于该平台下限的值会被抬到下限。 | 某个平台承担了大部分流量、需要比其他平台更大的池子时。 |
-| `pool.douyin.guests_first` / `pool.tiktok.guests_first` / `pool.bilibili.guests_first` | `True` | 这个平台不需要登录的接口先用游客身份来答——可用的游客，没有可用的就用降级的——只有没有游客能接下这个请求时，才用登录身份：轮换里没有游客服务这个接口，或者游客全都在处理请求、配额用完。游客铸造一个不花什么；登录身份是某个人的账号，把它花在游客也能答得一模一样的请求上，只会让它在需要登录的接口上更早用坏。需要登录的接口照旧优先或只用登录身份。关掉后，登录身份和游客按最近使用时间平摊所有接口。worker 每个请求都会读取。它是调度器页面覆盖卡片上的开关，不在 `pool.*` 的编辑器里。 | 想让登录身份照样分担这类流量时关掉，比如池子里大多是登录身份。见[哪些内容需要登录身份](./06-identities-and-proxies.md#哪些内容需要登录身份)。 |
-| `pool.douyin.direct_egress` / `pool.tiktok.direct_egress` / `pool.bilibili.direct_egress` | `True` | 配了代理时，本机 IP 也算这个平台的一个出口：每个代理后面都已经有一个该平台的身份后，自动补充再在直连出口上铸造一个，和代理一样只放一个。没有配置任何代理时，本机 IP 本来就是唯一的出口，这个开关不起作用。它出现在调度器页的 `pool.*` 编辑器里。 | 这台机器直连不到该平台时关掉，比如国内服务器只给 TikTok 配了代理：在直连出口上铸造会一直失败，并让自动补充进入退避。见[身份与代理是怎么配对的](./06-identities-and-proxies.md#身份与代理是怎么配对的)。 |
+| `pool.douyin.min_size` / `pool.tiktok.min_size` | `-1` | 单个平台自己的下限。`-1` 沿用 `pool.min_size`；`0` 关闭这个平台的自动铸造，同时不再发出它的 `pool_empty` / `pool_below_min` 告警。导入的和手动铸造的身份照常可用。 | 把不用的平台设成 `0`，比如服务器访问不到 TikTok 时的 TikTok。小于 `-1` 的值会被拒绝。 |
+| `pool.douyin.target_size` / `pool.tiktok.target_size` | `-1` | 单个平台自己的补充目标。`-1` 沿用 `pool.target_size`。低于该平台下限的值会被抬到下限。 | 某个平台承担了大部分流量、需要比其他平台更大的池子时。 |
+| `pool.douyin.guests_first` / `pool.tiktok.guests_first` | `True` | 这个平台不需要登录的接口先用游客身份来答——可用的游客，没有可用的就用降级的——只有没有游客能接下这个请求时，才用登录身份：轮换里没有游客服务这个接口，或者游客全都在处理请求、配额用完。游客铸造一个不花什么；登录身份是某个人的账号，把它花在游客也能答得一模一样的请求上，只会让它在需要登录的接口上更早用坏。需要登录的接口照旧优先或只用登录身份。关掉后，登录身份和游客按最近使用时间平摊所有接口。worker 每个请求都会读取。它是调度器页面覆盖卡片上的开关，不在 `pool.*` 的编辑器里。 | 想让登录身份照样分担这类流量时关掉，比如池子里大多是登录身份。见[哪些内容需要登录身份](./06-identities-and-proxies.md#哪些内容需要登录身份)。 |
+| `pool.douyin.direct_egress` / `pool.tiktok.direct_egress` | `True` | 配了代理时，本机 IP 也算这个平台的一个出口：每个代理后面都已经有一个该平台的身份后，自动补充再在直连出口上铸造一个，和代理一样只放一个。没有配置任何代理时，本机 IP 本来就是唯一的出口，这个开关不起作用。它出现在调度器页的 `pool.*` 编辑器里。 | 这台机器直连不到该平台时关掉，比如国内服务器只给 TikTok 配了代理：在直连出口上铸造会一直失败，并让自动补充进入退避。见[身份与代理是怎么配对的](./06-identities-and-proxies.md#身份与代理是怎么配对的)。 |
 | `pool.retire_fail_streak` | `10` | 机器铸造的游客身份连续失败达到这个次数，就会被自动退休（每五分钟检查一次），前提是该平台还有连续失败次数低于 `pool.max_fail_streak` 的身份。导入的身份不会这样被退休。实际阈值不会低于 `pool.max_fail_streak`；设为 0 关闭。见[状态机](./06-identities-and-proxies.md#状态机)。 | 如果本来能恢复的游客身份被退休了，就调大；想让所有身份都留到你手动退休，就设为 0。 |
 | `pool.max_fail_streak` | `3` | 连续失败达到该次数后，这个身份不再计入池子水位，补充任务会去铸造替代品，而不是把一个什么都跑不通的会话继续算作有效。这里用连续失败次数而不是健康分数，是因为没有流量时健康分数为空——把刚铸出来的身份判为不可用，会让低水位变成不停铸造的死循环。 | 很少需要改。某个不稳定的代理导致反复重铸时可以调大。 |
 | `pool.health_prior` | `0.8` | 尚无历史记录的身份所假定的成功率，取值 0 到 1。它决定新身份被调度的积极程度。 | 新身份还没证明自己就被风控时调低。 |
@@ -283,7 +283,7 @@ curl -X PUT http://127.0.0.1:8000/api/v1/admin/settings/cache.content_ttl \
 
 | 键 | 默认值 | 作用 | 什么时候需要改 |
 | --- | --- | --- | --- |
-| `signing.mode` | `'native'` | 由谁生成签名。`native` 运行内置纯算法，完全不碰浏览器；`rpc` 每次都请求 browser-rpc；`auto` 以 native 起步，遇到平台自身 SDK 会签名的接口、或某接口的风控率显示 native 签名正在被拒时，切到浏览器。B 站的 WBI 签名始终在进程内计算：无论模式怎么设，browser-rpc 都不会给 B 站签名。 | 平台上线新 SDK 而内置算法还没跟上时切到 `rpc`。没有 browser-rpc 容器时，唯一自洽的模式是 `native`。 |
+| `signing.mode` | `'native'` | 由谁生成签名。`native` 运行内置纯算法，完全不碰浏览器；`rpc` 每次都请求 browser-rpc；`auto` 以 native 起步，遇到平台自身 SDK 会签名的接口、或某接口的风控率显示 native 签名正在被拒时，切到浏览器。 | 平台上线新 SDK 而内置算法还没跟上时切到 `rpc`。没有 browser-rpc 容器时，唯一自洽的模式是 `native`。 |
 | `signing.fallback_enabled` | `True` | 当前模式不偏好的那个签名器，在首选不可用时是否仍可使用。 | 关掉它，才能知道当前到底是谁在扛流量——开着回退时，坏掉的签名器会因为流量悄悄转移而看起来一切正常。在 `auto` 下，风控驱动的切换本身就是回退，所以关掉它等于把 `auto` 钉死在 native。 |
 | `signing.rpc_timeout_seconds` | `60` | 单次 browser-rpc 签名调用的超时上限。它必须覆盖冷启动：某个身份的第一次调用会启动浏览器，并经由该身份的代理加载平台页面——无代理实测约 4 秒——而同一身份的后续调用由常驻页面在毫秒级返回。 | 经由慢代理时容易超时就调大；如果问题出在冷启动，应该改为调大 `DTK_BROWSER_WARM_CONTEXTS`。 |
 

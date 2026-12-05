@@ -1,8 +1,8 @@
 # MCP and AI agents
 
 > **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)** —
-> a self-hosted Douyin, TikTok and Bilibili data API: REST, MCP and a web
-> console, with an identity pool that maintains itself.
+> a self-hosted Douyin and TikTok data API: REST, MCP and a web console,
+> with an identity pool that maintains itself.
 > [All docs](../README.md) · [中文](../zh/12-mcp.md)
 
 This page shows you how to point an AI client — Claude Code, Claude Desktop, Codex CLI, Cherry Studio, or anything else that speaks MCP — at your own instance, what the ten tools do, and how to read what comes back. After this you should be able to configure a client, verify the connection with `curl`, and recognise the two mistakes that account for most failed connections.
@@ -62,7 +62,7 @@ Failures use the REST envelope, so one error handler covers both surfaces:
 
 A 401 also carries `WWW-Authenticate: Bearer realm="dtk"`.
 
-To create a key: console → **Access → API keys**, or `POST /api/v1/admin/api-keys`. Give platform tools `douyin:read`, `tiktok:read` and/or `bilibili:read`, downloads `media:write`, and transcription calls `transcription:write`. The matching read scopes can collect task results later.
+To create a key: console → **Access → API keys**, or `POST /api/v1/admin/api-keys`. Give platform tools `douyin:read` and/or `tiktok:read`, downloads `media:write`, and transcription calls `transcription:write`. The matching read scopes can collect task results later.
 
 ## The tools
 
@@ -81,66 +81,61 @@ To create a key: console → **Access → API keys**, or `POST /api/v1/admin/api
 
 The endpoint names in the third column are the same keys the scheduler, the circuit breaker, the health board and the request log use, so a tool call an agent made is straightforward to find in [Operations](./10-operations.md).
 
-`platform` is `douyin`, `tiktok` or `bilibili`. **All ids are strings**, never numbers: Douyin and TikTok ids exceed the JavaScript safe integer range and a client that parses them as numbers will silently corrupt them. A Bilibili video is a bvid such as `BV1xx411c7mD` — an av number (`av170001` or bare `170001`) is accepted and converted, and results always carry the bvid — and a Bilibili author is the numeric `mid`. The full Bilibili detail is in the [REST API guide](./11-api.md#bilibili).
+`platform` is `douyin` or `tiktok`. **All ids are strings**, never numbers: Douyin and TikTok ids exceed the JavaScript safe integer range and a client that parses them as numbers will silently corrupt them.
 
 ### `parse_url`
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `url` | yes | A Douyin, TikTok or Bilibili link, or the share text containing one. Short links (`v.douyin.com`, `vm.tiktok.com`, `b23.tv`, `bili2233.cn`) are followed server-side. |
+| `url` | yes | A Douyin or TikTok link, or the share text containing one. Short links (`v.douyin.com`, `vm.tiktok.com`) are followed server-side. |
 
-The entry point to use when you have a link rather than an id: it works out the platform and the resource type itself. Share text with a link buried in it is accepted — the first URL in the string is used. Besides posts and profiles it answers a link to a sound (Douyin `/music/<id>`, TikTok `/music/<title>-<id>`), a hashtag (Douyin `/hashtag/<id>`, TikTok `/tag/<name>`) and a live room (`live.douyin.com/<id>`, a Douyin app share link to a broadcast, TikTok `/@<handle>/live`, `live.bilibili.com/<id>`) with what the REST endpoints of the same name return — a live room with its pull URLs while it is on.
+The entry point to use when you have a link rather than an id: it works out the platform and the resource type itself. Share text with a link buried in it is accepted — the first URL in the string is used. Besides posts and profiles it answers a link to a sound (Douyin `/music/<id>`, TikTok `/music/<title>-<id>`), a hashtag (Douyin `/hashtag/<id>`, TikTok `/tag/<name>`) and a live room (`live.douyin.com/<id>`, a Douyin app share link to a broadcast, TikTok `/@<handle>/live`) with what the REST endpoints of the same name return — a live room with its pull URLs while it is on.
 
 Returns `status`, `task_id`, `platform`, `resource`, `url` (the link after classification) and `data`.
 
-Refused without spending any quota: a link on a host that is not Douyin, TikTok or Bilibili (`INVALID_URL`) — `bilibili.tv` included, which is a different service; a link on a supported host that points at nothing fetchable — a feed, a settings screen (`UNSUPPORTED_CONTENT`); and a link to a mix or a search result, which this tool set has no endpoint for (`UNSUPPORTED_CONTENT`). The REST API reads both: `/mix/posts` and `/search/posts`.
+Refused without spending any quota: a link on a host that is not Douyin or TikTok (`INVALID_URL`); a link on a supported host that points at nothing fetchable — a feed, a settings screen (`UNSUPPORTED_CONTENT`); and a link to a mix or a search result, which this tool set has no endpoint for (`UNSUPPORTED_CONTENT`). The REST API reads both: `/mix/posts` and `/search/posts`.
 
 ### `get_video`
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `platform` | yes | `douyin`, `tiktok` or `bilibili` |
-| `content_id` | yes | The post id as a string: Douyin `aweme_id`, TikTok item id, Bilibili bvid (an av number is accepted) |
+| `platform` | yes | `douyin` or `tiktok` |
+| `content_id` | yes | The post id as a string: Douyin `aweme_id`, TikTok item id |
 
-Returns the normalized post — author, stats, media URLs, tags — under `data`. A Bilibili video in several parts is one post, and its stream is the first part's.
+Returns the normalized post — author, stats, media URLs, tags — under `data`.
 
 ### `get_user`
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `platform` | yes | `douyin`, `tiktok` or `bilibili` |
-| `uid` | yes | Douyin: the `sec_user_id` (starts with `MS4wLjAB`). TikTok: the `secUid`, or the `@handle` if that is all you have. Bilibili: the numeric `mid`. |
+| `platform` | yes | `douyin` or `tiktok` |
+| `uid` | yes | Douyin: the `sec_user_id` (starts with `MS4wLjAB`). TikTok: the `secUid`, or the `@handle` if that is all you have. |
 
 The `uid` in the result is the stable key for that author. A TikTok `@handle` can change, so an agent should carry the `uid` from this result into follow-up calls rather than the handle.
 
-Only TikTok's profile endpoint accepts a handle. On Douyin a handle is refused with a sentence telling the agent to pass a profile link to `parse_url` instead, which resolves it — that is the only path from a Douyin handle to an id. Bilibili has no handles at all.
+Only TikTok's profile endpoint accepts a handle. On Douyin a handle is refused with a sentence telling the agent to pass a profile link to `parse_url` instead, which resolves it — that is the only path from a Douyin handle to an id.
 
 ### `list_user_posts`
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `platform` | yes | `douyin`, `tiktok` or `bilibili` |
-| `uid` | yes | The author's stable id (on Bilibili, the `mid`). A TikTok `@handle` is **not** accepted here — call `get_user` first. |
+| `platform` | yes | `douyin` or `tiktok` |
+| `uid` | yes | The author's stable id. A TikTok `@handle` is **not** accepted here — call `get_user` first. |
 | `cursor` | no | The opaque `cursor` from the previous page. Omit for the first page; pass it back unchanged and never parse it. |
-| `count` | no | Items per page, **1–50**, and no more than the platform serves: **35 on TikTok, 20 on Bilibili**. Omit to use the platform's own default. |
+| `count` | no | Items per page, **1–50**, and no more than the platform serves: **35 on TikTok**. Omit to use the platform's own default. |
 
 Returns a page under `data` carrying `cursor` and `has_more`. Stop when `has_more` is false.
 
-`count` is capped at 50 because Douyin and TikTok silently cap larger values, which would hand the agent fewer items than it asked for with no indication that anything was trimmed. The platform's own ceiling is checked too, as the REST routes check it: TikTok answers a page above 35 as if the author had no posts, and Bilibili refuses one above 20, so either is an `INVALID_PARAM` here before any request is made. Before 5.1.6 MCP checked only the 50. Asking for more per page is not a way to fetch a large account faster — page with the cursor.
-
-A Bilibili uploader's video list is the endpoint Bilibili guards hardest: a burst of requests from one egress gets HTTP 412 for a few minutes, which arrives as `UPSTREAM_RISK_CONTROL`. An agent walking a Bilibili author should page slowly rather than retry fast; see [Troubleshooting](./14-troubleshooting.md#http-412-on-a-bilibili-uploaders-video-list).
+`count` is capped at 50 because Douyin and TikTok silently cap larger values, which would hand the agent fewer items than it asked for with no indication that anything was trimmed. The platform's own ceiling is checked too, as the REST routes check it: TikTok answers a page above 35 as if the author had no posts, so that is an `INVALID_PARAM` here before any request is made. Before 5.1.6 MCP checked only the 50. Asking for more per page is not a way to fetch a large account faster — page with the cursor.
 
 ### `list_comments`
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `platform` | yes | `douyin`, `tiktok` or `bilibili` |
+| `platform` | yes | `douyin` or `tiktok` |
 | `content_id` | yes | The post id whose top-level comments you want |
 | `cursor` | no | As above |
-| `count` | no | As above. Ignored on Bilibili, whose comment endpoint takes no page size, though a value above 20 is still refused there |
-| `sort` | no | `hot` (the default) or `new`. Only Bilibili offers `new`; Douyin and TikTok rank comments their own way and answer it with `INVALID_PARAM`. Pass the same value with a later page's cursor |
-
-On Bilibili a guest identity is given the three hottest comments (the three newest with `sort: new`) and told that is the last page. So the first page prefers a signed-in Bilibili identity and falls back to a guest, marked `guest_fallback` (see [Reading a result](#reading-a-result)); later pages need a signed-in one and answer `IDENTITY_LOGIN_REQUIRED` when there is none.
+| `count` | no | As above |
 
 Top-level comments only. Replies under a comment are a separate capability that this tool set does not expose — that is one of the small-tool-set trade-offs. If an agent needs them, fetch them over REST from `/api/v1/{platform}/video/comments/replies`.
 
@@ -148,7 +143,7 @@ Top-level comments only. Replies under a comment are a separate capability that 
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `platform` | yes | `douyin`, `tiktok` or `bilibili` |
+| `platform` | yes | `douyin` or `tiktok` |
 | `content_id` | yes | A post id, or an author id for follower history |
 | `since` | no | ISO 8601 date or timestamp, e.g. `2026-01-15` or `2026-01-15T00:00:00Z`. Defaults to the last **30 days**. |
 
@@ -185,7 +180,7 @@ No credential, identity id, cookie, fingerprint or proxy address appears anywher
 
 ### `download_media`
 
-Accepts either a full post `url`, or `platform` plus `content_id`. Short links must go through `parse_url` first. `skip_existing` defaults to true, so repeated agent calls reuse the files already on disk. On Bilibili, `part` (from 1) stores one part of a video uploaded in several; a URL's `?p=` says the same, and each part is its own `download_id`.
+Accepts either a full post `url`, or `platform` plus `content_id`. Short links must go through `parse_url` first. `skip_existing` defaults to true, so repeated agent calls reuse the files already on disk.
 
 It needs `media:write`, and it changes this instance: files land on the operator's disk, and a post this instance has not parsed yet is fetched through the identity pool first. The tool waits up to `api.mcp_tool_timeout`. A completed call returns the stored download record and its `download_id`; a longer download returns `pending` with a `message`, the `task_id` to pass to `get_task_result`, and the `download_id`. A download that stored nothing — no fetchable media, or cancelled — is a tool error that says why, not an `ok`. Files stay on the server's media volume and are not transferred through MCP.
 
@@ -236,7 +231,7 @@ Each tool returns a JSON object. On success:
 - `data` is the model itself — the same normalized shape REST returns, unwrapped from the task envelope so the agent does not have to dig a level deeper than the schema describes.
 - `cached` appears when the task recorded it, and says whether this answer cost a real upstream request. Two calls a minute apart can legitimately return identical data with `cached: true` on the second. Default cache TTLs are 1800 s for a post, 900 s for a profile and 300 s for a list; see [Configuration](./03-configuration.md).
 - `task_id` is there so the call can be correlated with the request log, and so a `pending` answer can be collected later.
-- `guest_fallback: true` and a `note` appear when a guest identity answered because no logged-in one was available. The data is real; the `note` says what a guest misses on that endpoint. On a Douyin author feed, the first items may not be the newest posts. On Bilibili comments, it is the three hottest and nothing after them.
+- `guest_fallback: true` and a `note` appear when a guest identity answered because no logged-in one was available. The data is real; the `note` says what a guest misses on that endpoint. On a Douyin author feed, the first items may not be the newest posts.
 
 Paging tools put `cursor` and `has_more` inside `data`.
 
@@ -286,7 +281,7 @@ The retryability sentence is generated from the same table the REST layer uses, 
 
 | Code | What it means for an agent | Retry? |
 | --- | --- | --- |
-| `INVALID_URL` | Not a supported Douyin, TikTok or Bilibili link | No — change the request |
+| `INVALID_URL` | Not a supported Douyin or TikTok link | No — change the request |
 | `UNSUPPORTED_CONTENT` | Recognised, but not a post or profile | No |
 | `INVALID_PARAM` | Bad platform, blank id, `count` out of range, unparsable `since`, or a handle where a stable id is required | No |
 | `FORBIDDEN_SCOPE` | This key was not granted that platform | No |
@@ -296,7 +291,7 @@ The retryability sentence is generated from the same table the REST layer uses, 
 | `UPSTREAM_CHANGED` | A parser bug in dtk, not something a different request works around | No — report it |
 | `ENDPOINT_CIRCUIT_OPEN` | The breaker tripped on this endpoint | Yes, after the stated delay |
 | `IDENTITY_POOL_EXHAUSTED` | No usable identity right now | Yes — the pool refills itself |
-| `IDENTITY_LOGIN_REQUIRED` | A later page of a Douyin author's posts or of a Bilibili post's comments, and no logged-in identity to serve it | No — an operator has to import a logged-in cookie. The first page still works |
+| `IDENTITY_LOGIN_REQUIRED` | A later page of a Douyin author's posts, and no logged-in identity to serve it | No — an operator has to import a logged-in cookie. The first page still works |
 | `UPSTREAM_RISK_CONTROL` | The platform pushed back on this request | Yes, after a backoff |
 | `UPSTREAM_UNREACHABLE` | The platform never answered: every attempt failed on the network, usually this instance's egress | Yes, but if it keeps happening the operator needs a proxy, not more retries |
 | `RATE_LIMITED` | The key's own limit | Yes, after the stated delay |
@@ -313,7 +308,6 @@ The transport can only check that the key reads *something*, because the platfor
 | --- | --- |
 | `douyin:read` | Opens the endpoint; permits Douyin tool calls |
 | `tiktok:read` | Opens the endpoint; permits TikTok tool calls |
-| `bilibili:read` | Opens the endpoint; permits Bilibili tool calls |
 | `media:write` | Opens the endpoint; permits `download_media` |
 | `media:read` | Opens the endpoint; permits collecting media-download task results |
 | `transcription:write` | Opens the endpoint; permits `transcribe_video` |

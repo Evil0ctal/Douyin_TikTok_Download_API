@@ -1,7 +1,7 @@
 # REST API 指南
 
 > **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)** ——
-> 自部署的抖音 / TikTok / B 站数据接口服务：REST、MCP 和 Web 控制台，身份池自维护。
+> 自部署的抖音 / TikTok 数据接口服务：REST、MCP 和 Web 控制台，身份池自维护。
 > [文档首页](../README.zh-CN.md) · [English](../en/11-api.md)
 
 本文讲的是如何从程序里**调用** HTTP API：怎么认证、统一信封长什么样、异步任务模型怎么工作、怎么翻页、以及你的代码必须处理哪些错误。读完之后，你应该能写出一个客户端：提交任务、取回结果，并在实例开始拒绝你时正确地退避。
@@ -67,7 +67,6 @@ curl -sS "$DTK_BASE_URL/api/v1/auth/me" -H "X-API-Key: $DTK_API_KEY"
 | --- | --- |
 | `douyin:read` | 抖音内容接口，以及对抖音链接的 `/parse` |
 | `tiktok:read` | TikTok 内容接口，以及对 TikTok 链接的 `/parse` |
-| `bilibili:read` | B 站内容接口，以及对 B 站链接的 `/parse` |
 | `archive:read` | `GET /api/v1/archive…`——本实例已经存下来的内容 |
 | `archive:export` | `GET /api/v1/archive/export`——一次调用拿走整个集合；`POST /api/v1/archive/export`——只导出请求体里列出的作品 |
 | `media:read` | 下载记录与已存文件 |
@@ -86,7 +85,7 @@ curl -sS "$DTK_BASE_URL/api/v1/auth/me" -H "X-API-Key: $DTK_API_KEY"
 
 ### 被开放的接口
 
-运营方可以在 `api.public_endpoints` 里逐条列出接口（写作 `GET /api/v1/{platform}/video`，与 API 文档里的路径写法完全一致），这些接口就不再需要凭据。admin、auth 和 setup 路径无论设置怎么写都永远不能被开放。匿名调用方只带三个平台的读取权限范围——`douyin:read`、`tiktok:read` 和 `bilibili:read`——并且按客户端地址而不是按 key 计量。
+运营方可以在 `api.public_endpoints` 里逐条列出接口（写作 `GET /api/v1/{platform}/video`，与 API 文档里的路径写法完全一致），这些接口就不再需要凭据。admin、auth 和 setup 路径无论设置怎么写都永远不能被开放。匿名调用方只带两个平台的读取权限范围——`douyin:read` 和 `tiktok:read`——并且按客户端地址而不是按 key 计量。
 
 发送一个**错误的**凭据和不发凭据不是一回事：即使在已开放的接口上，被拒绝的 key 也会得到 `UNAUTHENTICATED`，而不会被悄悄降级成匿名。这样「你的 key 过期了」会变成一个你看得见的错误，而不是「key 能用，只是看到的东西变少了」。
 
@@ -108,7 +107,7 @@ curl -sS "$DTK_BASE_URL/api/v1/auth/me" -H "X-API-Key: $DTK_API_KEY"
 | `success` | `true` 或 `false`。请按它分支，而不是只看 HTTP 状态码 |
 | `data` | 接口自己的载荷。`success` 为 `false` 时恒为 `null` |
 | `error` | 成功时为 `null`。否则是 `{code, message}`，另可带 `retry_after` 和 `details` |
-| `meta` | 恒带 `request_id`。可能带 `cached`、`duration_ms`、`cursor` 以及接口特有的附加字段，比如由访客身份应答的作者作品列表上的 `guest_fallback: true`——它可能缺最新的几条——或者由访客应答的 B 站评论页上的同一个字段 |
+| `meta` | 恒带 `request_id`。可能带 `cached`、`duration_ms`、`cursor` 以及接口特有的附加字段，比如由访客身份应答的作者作品列表上的 `guest_fallback: true`——它可能缺最新的几条 |
 
 **请按 `error.code` 分支，永远不要按 `error.message`。** code 是稳定枚举、永不翻译；message 会按调用方的语言渲染，是写给人看的。
 
@@ -149,7 +148,7 @@ curl -sS -X POST "$DTK_BASE_URL/api/v1/parse" \
   "data": null,
   "error": {
     "code": "INVALID_URL",
-    "message": "The URL was not recognized as a supported Douyin, TikTok or Bilibili link.",
+    "message": "The URL was not recognized as a supported Douyin or TikTok link.",
     "details": { "reason": "host_not_allowed" }
   },
   "meta": { "request_id": "1d5b1a7e-90c7-4f2e-9b3c-6b2f0f9a8d44" }
@@ -289,7 +288,7 @@ GET  /api/v1/tasks/{task_id}  -> 200 {"state": "done", "data": {...}}
       { "url": "https://v.douyin.com/abc123/", "task_id": "0f2f…", "state": "queued" },
       { "url": "https://evil.example/x", "task_id": null,
         "error": { "code": "INVALID_URL",
-                   "message": "The URL was not recognized as a supported Douyin, TikTok or Bilibili link.",
+                   "message": "The URL was not recognized as a supported Douyin or TikTok link.",
                    "details": { "reason": "host_not_allowed" } } }
     ],
     "submitted": 1,
@@ -315,7 +314,7 @@ GET  /api/v1/tasks/{task_id}  -> 200 {"state": "done", "data": {...}}
 | 参数 | 出现在 | 默认值 | 上限 |
 | --- | --- | --- | --- |
 | `cursor` | 平台列表、归档列表 | 首页 | 512 字符 |
-| `count` | 平台列表 | 20 | 50，或该平台自己更低的上限（TikTok 为 35，B 站为 20） |
+| `count` | 平台列表 | 20 | 50，或该平台自己更低的上限（TikTok 为 35） |
 | `limit` | `GET /api/v1/archive` | 50 | 200 |
 
 平台列表的结果会在两个地方带上游标，因为有两类读者想要两种形状：
@@ -341,11 +340,11 @@ GET  /api/v1/tasks/{task_id}  -> 200 {"state": "done", "data": {...}}
 
 规则：
 
-- **游标是不透明的。** 抖音按毫秒级 `max_cursor` 时间戳翻页，TikTok 按偏移量翻页，B 站的部分列表按页码翻页；它们都被字符串化进同一个字段，调用方不需要知道是哪一种。不要解析它、不要给它加一、也不要自己构造。
+- **游标是不透明的。** 抖音按毫秒级 `max_cursor` 时间戳翻页，TikTok 按偏移量翻页；两者都被字符串化进同一个字段，调用方不需要知道是哪一种。不要解析它、不要给它加一、也不要自己构造。
 - **没有游标、或 `has_more: false`，就是最后一页。** 到此为止，不要再把上一个游标发一遍。
 - 游标属于产生它的那次查询。翻到一半改 `count` 或任何过滤条件、还复用旧游标，属于未定义行为。
 
-`count` 超过上限会在校验阶段被拒绝，而不是被悄悄裁掉（OpenAPI schema 里声明了 `maximum: 50`）。实际能给的比这更少的平台有自己更低的上限，超出同样被拒绝——`INVALID_PARAM`，带 `details.maximum`——TikTok 上是 35，B 站上是 20。想要更多的调用方应该翻页；想一次拿走全部的调用方，正是应该被放慢的那个。
+`count` 超过上限会在校验阶段被拒绝，而不是被悄悄裁掉（OpenAPI schema 里声明了 `maximum: 50`）。实际能给的比这更少的平台有自己更低的上限，超出同样被拒绝——`INVALID_PARAM`，带 `details.maximum`——TikTok 上是 35。想要更多的调用方应该翻页；想一次拿走全部的调用方，正是应该被放慢的那个。
 
 也不是所有地方都用游标。`GET /api/v1/downloads` 和各管理列表用 `limit` + `offset` 并返回 `total`（默认 100，上限 500），因为它们读的是本地数据库；`GET /api/v1/admin/logs/requests` 用一个有界的 `minutes` 窗口加 `limit`，所以不存在任何一组参数能不带时间窗就打到日志表上。
 
@@ -373,7 +372,7 @@ curl -sS "$DTK_BASE_URL/api/v1/parse?lang=zh" -X POST \
 
 | Code | HTTP | 可重试 | 含义 |
 | --- | --- | --- | --- |
-| `INVALID_URL` | 400 | 否 | 不是受支持的抖音、TikTok 或 B 站链接，或主机不在白名单里 |
+| `INVALID_URL` | 400 | 否 | 不是受支持的抖音或 TikTok 链接，或主机不在白名单里 |
 | `UNSUPPORTED_CONTENT` | 400 | 否 | 该平台不提供这个操作；`details.supported` 列出哪些平台提供 |
 | `INVALID_PARAM` | 400 | 否 | 某个参数不对，`details` 指出字段。请求体超过 1 MiB 上限也用它（HTTP 状态为 413） |
 | `UNAUTHENTICATED` | 401 | 否 | 没有凭据，或凭据被拒绝 |
@@ -395,7 +394,7 @@ curl -sS "$DTK_BASE_URL/api/v1/parse?lang=zh" -X POST \
 | `SIGNING_FAILED` | 502 | **是** | 签名失败，算法可能已失效。带 `details.cause: user_agent_mismatch` 时则不是：这个身份的 User-Agent 不是 browser-rpc 的，又没法原生签名——重试只有换到别的身份上才会成功；见[故障排查](./14-troubleshooting.md#api-和-worker-日志里的-browser-rpc-拒绝) |
 | `UPSTREAM_UNREACHABLE` | 502 | **是** | 每次尝试都在平台应答之前就在网络层失败了；`details.proxied` 说明最后一次有没有走代理。多半是这台机器的出网问题，不是平台 |
 | `IDENTITY_POOL_EXHAUSTED` | 503 | **是** | 没有可用身份；`retry_after` 是恢复时间的估计 |
-| `IDENTITY_LOGIN_REQUIRED` | 503 | 否 | 这个请求需要登录身份，而轮换里没有——抖音作者作品列表的后续页、B 站视频评论及回复的后续页，以及抖音作者喜欢列表的每一页。`details.cooling` 是正在冷却的登录身份数。靠导入一份来解决，重试没用；见[身份](./06-identities-and-proxies.md#哪些内容需要登录身份) |
+| `IDENTITY_LOGIN_REQUIRED` | 503 | 否 | 这个请求需要登录身份，而轮换里没有——抖音作者作品列表的后续页，以及抖音作者喜欢列表的每一页。`details.cooling` 是正在冷却的登录身份数。靠导入一份来解决，重试没用；见[身份](./06-identities-and-proxies.md#哪些内容需要登录身份) |
 | `ENDPOINT_CIRCUIT_OPEN` | 503 | **是** | 该接口因连续失败被熔断暂停 |
 | `QUEUE_FULL` | 503 | **是** | 队列已达上限 |
 | `DOWNLOADER_UNAVAILABLE` | 503 | **是** | 媒体边车进程在跑但没有响应 |
@@ -464,7 +463,7 @@ curl -sS "$DTK_BASE_URL/api/v1/parse?lang=zh" -X POST \
 "access": { "referer": "https://www.douyin.com/", "session_bound": false }
 ```
 
-- **`referer`：CDN 要核对的 Referer。** 抖音的 `douyinvod.com` 不带 `Referer: https://www.douyin.com/` 一律 403。所以把链接贴进浏览器地址栏（不带 Referer）会 403，在自己网页里用 `<video>` 播放（带的是你自己站点的 Referer）也会 403。B 站同理，要带 `https://www.bilibili.com/`。
+- **`referer`：CDN 要核对的 Referer。** 抖音的 `douyinvod.com` 不带 `Referer: https://www.douyin.com/` 一律 403。所以把链接贴进浏览器地址栏（不带 Referer）会 403，在自己网页里用 `<video>` 播放（带的是你自己站点的 Referer）也会 403。
 - **`session_bound`：链接绑定了取到它的那个会话。** TikTok 视频链接里带着 `tk=tt_chain_token`，CDN 只在请求带上取链接那个会话的 `tt_chain_token` Cookie 时才给文件，其他人一律 403，带对 Referer 也没用。其中 `www.tiktok.com/aweme/v1/play/` 开头的几个镜像会跳转到一份不绑定会话的视频，但只在部分出口上是这样，在别的出口上跳到的是网页。这个 Cookie 属于实例身份池里的某个身份，不会交给调用方。这类作品请用 [`POST /api/v1/downloads`](./08-downloads-and-library.md) 存下来，下载器会带上它需要的东西。
 - **链接会过期。** 抖音链接路径里有一段十六进制的 Unix 时间戳，就是到期时间，签发后大约几个小时；TikTok 的在查询串的 `expire=` 里。过期之后换哪个域名、带什么头都是 403，重新解析一次（`?refresh=true`）拿新的。
 
@@ -523,7 +522,7 @@ curl -sS "$DTK_BASE_URL/api/v1/parse?lang=zh" -X POST \
 
 ## 接口分组
 
-`{platform}` 是 `douyin`、`tiktok` 或 `bilibili`，且必须与你传的链接一致；不一致会得到 `INVALID_URL`，`details.reason` 为 `"platform_mismatch"`。
+`{platform}` 是 `douyin` 或 `tiktok`，且必须与你传的链接一致；不一致会得到 `INVALID_URL`，`details.reason` 为 `"platform_mismatch"`。
 
 ### 内容 —— 异步，消耗身份
 
@@ -532,56 +531,52 @@ curl -sS "$DTK_BASE_URL/api/v1/parse?lang=zh" -X POST \
 | `POST` | `/api/v1/parse` | 任一读取权限范围 | 任何受支持的链接，或包着链接的整段分享文案 |
 | `POST` | `/api/v1/tasks/batch` | 任一读取权限范围 | 最多 50 条链接，每条一个任务 |
 | `GET` | `/api/v1/{platform}/video` | `{platform}:read` | 单条作品。`url` **或** `aweme_id` |
-| `GET` | `/api/v1/{platform}/video/comments` | `{platform}:read` | 分页。`sort`：`hot`（默认，最热）或 `new`（最新）；`new` 只有 B 站支持，其他平台返回 `INVALID_PARAM` |
+| `GET` | `/api/v1/{platform}/video/comments` | `{platform}:read` | 分页 |
 | `GET` | `/api/v1/{platform}/video/comments/replies` | `{platform}:read` | `comment_id` 加上 `url` **或** `aweme_id`。分页 |
 | `GET` | `/api/v1/{platform}/user` | `{platform}:read` | 作者资料。`url` **或** `sec_user_id` |
 | `GET` | `/api/v1/{platform}/user/posts` | `{platform}:read` | 分页 |
 | `GET` | `/api/v1/{platform}/user/likes` | `{platform}:read` | 抖音和 TikTok。分页。见下面的平台差异说明 |
-| `GET` | `/api/v1/{platform}/mix/posts` | `{platform}:read` | `mix_id`——来自 `/user/mixes`，或作品自带的：抖音叫 `mix_info`，TikTok 叫 `playlistId`。是作者自建的合集，不是收藏夹。分页；B 站合集一页返回全部 |
-| `GET` | `/api/v1/{platform}/user/collections` | `{platform}:read` | 收藏夹列表。TikTok 和 B 站接受作者参数（B 站上是公开收藏夹，一页返回全部）；抖音不接受，并且在抖音上必须带 `identity`。分页 |
+| `GET` | `/api/v1/{platform}/mix/posts` | `{platform}:read` | `mix_id`——来自 `/user/mixes`，或作品自带的：抖音叫 `mix_info`，TikTok 叫 `playlistId`。是作者自建的合集，不是收藏夹。分页 |
+| `GET` | `/api/v1/{platform}/user/collections` | `{platform}:read` | 收藏夹列表。TikTok 接受作者参数；抖音不接受，并且在抖音上必须带 `identity`。分页 |
 | `GET` | `/api/v1/{platform}/collection` | `tiktok:read` | **仅 TikTok。** 按 `collection_id` 查单个收藏夹：名称、封面、作品数、归属、是否公开 |
 | `GET` | `/api/v1/{platform}/collection/posts` | `{platform}:read` | 按 `collection_id` 取某个收藏夹里的作品。分页 |
 | `GET` | `/api/v1/{platform}/user/bookmarks` | `{platform}:read` | 抖音和 TikTok。跨全部收藏夹的收藏作品。只能读账号本人，所以必须带 `identity`。TikTok 接受作者参数，抖音不接受。分页 |
 | `GET` | `/api/v1/{platform}/user/reposts` | `tiktok:read` | **仅 TikTok。** 作者转发的作品。分页 |
 | `GET` | `/api/v1/{platform}/user/followers` | `tiktok:read` | **仅 TikTok** |
 | `GET` | `/api/v1/{platform}/user/following` | `tiktok:read` | **仅 TikTok** |
-| `GET` | `/api/v1/{platform}/video/parts` | `bilibili:read` | **仅 B 站。** 多 P 视频的分 P 列表。`url` **或** `aweme_id` |
-| `GET` | `/api/v1/{platform}/popular` | `bilibili:read` | **仅 B 站。** 站点维护的榜单：`board` 为 `hot`、`weekly`、`precious` 或 `rank`。榜单本身分页的就分页 |
 | `GET` | `/api/v1/{platform}/video/related` | `{platform}:read` | 平台在某个作品旁推荐的作品。`url` **或** `aweme_id`。一次一批，不分页 |
-| `GET` | `/api/v1/{platform}/user/mixes` | `{platform}:read` | 作者自建的合集——抖音合集、TikTok 播放列表、B 站合集——每个都带有 `/mix/posts` 所用的 `mix_id`。`url` **或** `sec_user_id`。分页 |
+| `GET` | `/api/v1/{platform}/user/mixes` | `{platform}:read` | 作者自建的合集——抖音合集、TikTok 播放列表——每个都带有 `/mix/posts` 所用的 `mix_id`。`url` **或** `sec_user_id`。分页 |
 | `GET` | `/api/v1/{platform}/music` | `{platform}:read` | 抖音和 TikTok。一首音乐：`url` **或** `music_id` |
 | `GET` | `/api/v1/{platform}/music/posts` | `{platform}:read` | 抖音和 TikTok。使用这首音乐的作品。分页 |
 | `GET` | `/api/v1/{platform}/hashtag` | `{platform}:read` | 抖音和 TikTok。一个话题：`url`、`hashtag_id`，TikTok 上还可以用 `name` |
 | `GET` | `/api/v1/{platform}/hashtag/posts` | `tiktok:read` | **仅 TikTok。** 话题下的作品，按 `hashtag_id`。分页 |
-| `GET` | `/api/v1/{platform}/search/posts` | `{platform}:read` | TikTok 和 B 站。按 `keyword` 搜索作品。分页——游客能拿到什么见下文 |
-| `GET` | `/api/v1/{platform}/search/users` | `{platform}:read` | TikTok 和 B 站。按 `keyword` 搜索账号。分页，同上 |
+| `GET` | `/api/v1/{platform}/search/posts` | `tiktok:read` | **仅 TikTok。** 按 `keyword` 搜索作品。分页——游客能拿到什么见下文 |
+| `GET` | `/api/v1/{platform}/search/users` | `tiktok:read` | **仅 TikTok。** 按 `keyword` 搜索账号。分页，同上 |
 | `GET` | `/api/v1/{platform}/live` | `{platform}:read` | 一个直播间：`url`、`room_id`，或在抖音和 TikTok 上用 `live_id`。是否在播，在播时附拉流地址 |
 | `GET` | `/api/v1/{platform}/live/ranking` | `douyin:read` | **仅限抖音。** 一场直播的观众榜，按 `live_id` 查：最多 200 位观众，从榜首开始 |
 | `GET` | `/api/v1/{platform}/live/status` | `{platform}:read` | 抖音和 TikTok。一次查询最多 100 场直播是否在播，按 `live_ids` 查 |
-| `GET` | `/api/v1/{platform}/trending` | `{platform}:read` | 抖音和 B 站。整张热榜：抖音的 `board` 为 `hot`、`entertainment`、`society` 或 `challenge`，B 站只有 `hot` |
+| `GET` | `/api/v1/{platform}/trending` | `douyin:read` | **仅抖音。** 整张热榜：`board` 为 `hot`、`entertainment`、`society` 或 `challenge` |
 
-B 站上的 `/video` 还接受 `part`——见[视频的分 P](#视频的分-p)。
+除了核心那五个之外，各平台并不对称，而这种不对称是被如实报告出来、而不是被抹平的。向抖音要 `followers` 或 `following` 会返回 `UNSUPPORTED_CONTENT`，`details.supported` 列出哪些平台提供它——如果路由照样把任务提交上去，你会拿到一个空页，然后得出「这个作者没有粉丝」的结论。`user/likes` 抖音和 TikTok 都提供，但抖音不会把这个列表给游客身份看：它需要一份导入的已登录身份；而在 TikTok 上，空页通常意味着作者把喜欢列表设为私密。
 
-除了核心那五个之外，各平台并不对称，而这种不对称是被如实报告出来、而不是被抹平的。向抖音要 `followers` 或 `following` 会返回 `UNSUPPORTED_CONTENT`，`details.supported` 列出哪些平台提供它——如果路由照样把任务提交上去，你会拿到一个空页，然后得出「这个作者没有粉丝」的结论。B 站提供核心五个、收藏夹、合集、相关推荐、搜索、直播间、热搜、视频分 P 和热门榜——最后两个只有 B 站有——其余的也以同样方式作答——见 [B 站](#b-站)。`user/likes` 抖音和 TikTok 都提供，但抖音不会把这个列表给游客身份看：它需要一份导入的已登录身份；而在 TikTok 上，空页通常意味着作者把喜欢列表设为私密。
-
-收藏夹是这种不对称最尖锐的一处。**抖音和 TikTok 都允许逐个把收藏夹设为公开或私密**，公开的那些用普通的池内身份就能读——两边都不需要登录。但收藏夹**列表**不同：TikTok 的（以及 B 站的）接受作者参数，能回答陌生人公开的收藏夹；抖音的请求里则根本没有用户 id，只回答发出请求的那个身份自己的收藏夹。所以在抖音上，`user/collections` 必须把 `identity` 指向导入的身份，而传 `url` 或 `sec_user_id` 会被拒绝而不是被忽略——忽略它的话，返回的会是你自己的收藏夹，却挂在别人的名下。每个收藏夹都会给出 `is_public` 和归属，所以你不需要猜自己处在哪种情况。
+收藏夹是这种不对称最尖锐的一处。**抖音和 TikTok 都允许逐个把收藏夹设为公开或私密**，公开的那些用普通的池内身份就能读——两边都不需要登录。但收藏夹**列表**不同：TikTok 的接受作者参数，能回答陌生人公开的收藏夹；抖音的请求里则根本没有用户 id，只回答发出请求的那个身份自己的收藏夹。所以在抖音上，`user/collections` 必须把 `identity` 指向导入的身份，而传 `url` 或 `sec_user_id` 会被拒绝而不是被忽略——忽略它的话，返回的会是你自己的收藏夹，却挂在别人的名下。每个收藏夹都会给出 `is_public` 和归属，所以你不需要猜自己处在哪种情况。
 
 ### 搜索、音乐、话题与直播间
 
 这些和其他接口一样逐平台实测，差异是声明出来的，而不是等你撞上才发现。`GET /api/v1/system/capabilities` 会把它们列出来，包括游客身份在每个接口上会少拿到什么。
 
-- **搜索。** B 站的视频搜索和用户搜索对游客身份都能翻页，最多到它本身提供的 50 页。TikTok 的作品搜索从 2026-11-02 起直接拒绝游客（`status_code 2483`，"Please login your account first"），所以必须用已登录身份，轮换里没有时立即返回 `IDENTITY_LOGIN_REQUIRED`；账号搜索给游客第一页十个账号、第二页为空，所以之后的页需要已登录身份。抖音明确拒绝游客搜索（`status_code 2483`，「请先登录，再继续搜索吧」）；已登录时的答复还没有实测过，所以暂未提供，返回 `UNSUPPORTED_CONTENT`。搜索走调度器里最慢的那个令牌桶。
+- **搜索。** TikTok 的作品搜索从 2026-11-02 起直接拒绝游客（`status_code 2483`，"Please login your account first"），所以必须用已登录身份，轮换里没有时立即返回 `IDENTITY_LOGIN_REQUIRED`；账号搜索给游客第一页十个账号、第二页为空，所以之后的页需要已登录身份。抖音明确拒绝游客搜索（`status_code 2483`，「请先登录，再继续搜索吧」）；已登录时的答复还没有实测过，所以暂未提供，返回 `UNSUPPORTED_CONTENT`。搜索走调度器里最慢的那个令牌桶。
 - **音乐与话题。** 音乐 ID 就是任意使用它的作品里的 `music.music_id`；话题 ID 在抖音的话题链接里，TikTok 上 `/hashtag` 可以按 `name` 查（TikTok 的话题链接只带名称）。`/hashtag/posts` 只接受数字 ID，所以在 TikTok 上要先按名称查出来。抖音对游客身份返回的话题作品是空响应体——没登录的浏览器打开它自己的话题页也一样——所以抖音上暂未提供这个列表。不存在的音乐或话题返回 `NOT_FOUND`。
-- **相关推荐**是推荐结果，同一个请求一分钟后可能答得不一样；而且三个平台对不存在的作品 ID 都会返回一整批不相关的作品——作品存不存在，要用 `/video` 来判断。
-- **直播间**按它的链接来定位：`live.douyin.com/<n>` 里的数字、TikTok `/@<用户名>/live` 里的用户名、`live.bilibili.com/<n>` 里的数字。正在直播时，答复里有 `viewer_count`、平台给出时的 `started_at`，以及 `streams`：每种协议（`flv` 或 `hls`）、每档清晰度各一条，清晰度用平台自己的名称。拉流地址带签名，几小时内过期；这里只读取直播间，不做任何录制，地址交给你自己的播放器或录制工具，直接从平台 CDN 拉流。B 站的拉流地址是第二个请求，只在直播间正在直播时才发；它的 `viewer_count` 是它自己显示的「看过」人数，而不是此刻在线的人数。
-  - **一场直播自己的 ID。** 在抖音和 TikTok 上，正在直播的直播间还会返回 `live_id`，即平台给这一场直播的 ID：直播间每开播一次就换一个。`/live?live_id=` 可以按它来查；抖音 App 的分享链接也一样——`v.douyin.com/...` 展开后是 `webcast.amemv.com/douyin/webcast/reflow/<live_id>`，`/live`、`/parse`、`dtk fetch` 和 MCP 的 `parse_url` 都能处理。不论用哪种方式查，答复里的 `room_id` 都是直播间网页链接里带的那个，所以这场直播结束后还能接着查这个直播间。B 站的直播间只有一个编号，对 `live_id` 返回 `UNSUPPORTED_CONTENT`。
+- **相关推荐**是推荐结果，同一个请求一分钟后可能答得不一样；而且两个平台对不存在的作品 ID 都会返回一整批不相关的作品——作品存不存在，要用 `/video` 来判断。
+- **直播间**按它的链接来定位：`live.douyin.com/<n>` 里的数字和 TikTok `/@<用户名>/live` 里的用户名。正在直播时，答复里有 `viewer_count`、平台给出时的 `started_at`，以及 `streams`：每种协议（`flv` 或 `hls`）、每档清晰度各一条，清晰度用平台自己的名称。拉流地址带签名，几小时内过期；这里只读取直播间，不做任何录制，地址交给你自己的播放器或录制工具，直接从平台 CDN 拉流。
+  - **一场直播自己的 ID。** 在抖音和 TikTok 上，正在直播的直播间还会返回 `live_id`，即平台给这一场直播的 ID：直播间每开播一次就换一个。`/live?live_id=` 可以按它来查；抖音 App 的分享链接也一样——`v.douyin.com/...` 展开后是 `webcast.amemv.com/douyin/webcast/reflow/<live_id>`，`/live`、`/parse`、`dtk fetch` 和 MCP 的 `parse_url` 都能处理。不论用哪种方式查，答复里的 `room_id` 都是直播间网页链接里带的那个，所以这场直播结束后还能接着查这个直播间。
   - **一次查多个直播间**（抖音和 TikTok）：`/live/status?live_ids=<a>,<b>,...` 一次请求就能按请求顺序返回最多 100 场直播的 `{live_id, is_live}`。适合定时轮询，发现哪个刚开播，再用 `/live` 去查它。每个请求的 ID 都会在对应位置得到一条结果：已结束的直播和根本不存在的 ID 都是 `is_live: false`。
   - **观众榜**（抖音）：`/live/ranking?live_id=` 返回直播间页面在画面旁边显示的那份榜单，最多 200 位观众，形如 `{rank, author}`，从榜首开始。游客拿得到名次，拿不到名次背后的分值，所以不返回分值。选择了不上榜的观众，平台照样会把账号发过来；这里只保留名次，`author` 为 null。平台只用打码昵称告诉游客的观众，`author` 也是 null。
 - **热榜**列的是词，不是作品：每一行带 `rank`、平台显示的热度，以及 `web_url`——平台自己的词条页面。抖音主榜开头有一行置顶，它的 `rank` 和热度都是 `null`。
 
 `POST /api/v1/parse` 会用上面这些接口回答音乐、话题和直播间链接。
 
-作品用 `url` **或** `aweme_id` 指定，不能都给也不能都不给；作者用 `url` **或** `sec_user_id`（TikTok 里叫 `secUid`；B 站上是数字 `mid`）。已经带 ID 的 URL 会在入口处把 ID 提取出来，所以两种写法会合并到同一个任务上。夹着链接的文本也能接受——平台 App 生成的剪贴板内容可以原样发过来。短链接（`v.douyin.com`、`vm.tiktok.com`、`b23.tv`、`bili2233.cn`）会被排队交给 worker 展开，因为跟随一次跳转是一次网络调用，而 API 容器不做网络调用。
+作品用 `url` **或** `aweme_id` 指定，不能都给也不能都不给；作者用 `url` **或** `sec_user_id`（TikTok 里叫 `secUid`）。已经带 ID 的 URL 会在入口处把 ID 提取出来，所以两种写法会合并到同一个任务上。夹着链接的文本也能接受——平台 App 生成的剪贴板内容可以原样发过来。短链接（`v.douyin.com`、`vm.tiktok.com`）会被排队交给 worker 展开，因为跟随一次跳转是一次网络调用，而 API 容器不做网络调用。
 
 调用方自己输入的 ID 会在花掉任何代价之前被校验：`aweme_id=not-an-id` 和 `aweme_id=7123` 都会得到带 `details.field` 的 `INVALID_PARAM`，由我们免费答复，而不是发到上游去换回同一句话。
 
@@ -604,7 +599,7 @@ B 站上的 `/video` 还接受 `part`——见[视频的分 P](#视频的分-p)�
 
 `GET /api/v1/system/capabilities` 按平台列出它提供的操作，每项带调度器接口名和 `session_bound`——后者标出那些只回答发请求的身份本人、因此不带 `identity` 就会被拒的操作。它读的正是内容路由据以返回 `UNSUPPORTED_CONTENT` 的那张表，所以两者不可能对不上，而且在进程运行期间不会变。与其一次次被拒绝才弄清各平台的差别，不如先问它一次；调试台就是按它把目录里的条目置灰的。
 
-每个操作还带 `login` 和 `paging_login`：游客身份在这个操作上会少拿到什么——`none`、`preferred` 或 `required`——分别对应第一页和之后的每一页；之后各页没有区别时 `paging_login` 为 null。轮换派哪些身份，就由它们决定。`required` 只派登录身份，轮换里没有登录身份时返回 `IDENTITY_LOGIN_REQUIRED`；`preferred` 先试登录身份，没有再退回游客；`none` 在 `pool.<platform>.guests_first` 开启时先派游客，关闭时登录身份和游客一视同仁。目前 `douyin.author_posts` 和 `bilibili.comments` 是 `preferred`、`paging_login` 为 `required`，`bilibili.comment_replies` 是 `none`、`paging_login` 为 `required`，其余所有操作从头到尾都是 `none`。控制台读它们，在身份的轮换清单里标出需要登录的接口。
+每个操作还带 `login` 和 `paging_login`：游客身份在这个操作上会少拿到什么——`none`、`preferred` 或 `required`——分别对应第一页和之后的每一页；之后各页没有区别时 `paging_login` 为 null。轮换派哪些身份，就由它们决定。`required` 只派登录身份，轮换里没有登录身份时返回 `IDENTITY_LOGIN_REQUIRED`；`preferred` 先试登录身份，没有再退回游客；`none` 在 `pool.<platform>.guests_first` 开启时先派游客，关闭时登录身份和游客一视同仁。目前 `douyin.author_posts` 是 `preferred`、`paging_login` 为 `required`，`douyin.author_likes` 和 `tiktok.search_posts` 是 `required`，`tiktok.search_authors` 是 `none`、`paging_login` 为 `required`，其余所有操作从头到尾都是 `none`。控制台读它们，在身份的轮换清单里标出需要登录的接口。
 
 身份池自己的接口在 `/api/v1/admin/identities` 下面，和用到它们的控制台页面一起写在[身份与代理](./06-identities-and-proxies.md)里。下面是维护身份池的脚本最常用的几个，以及用来区分身份的那些字段。它们除了表里写的角色，都还需要 `admin` 或 `identity:manage` 权限。
 
@@ -616,101 +611,6 @@ B 站上的 `/video` 还接受 `part`——见[视频的分 P](#视频的分-p)�
 | `POST /api/v1/admin/identities/import` | operator | 接受可选的 `note`，规则与 `PATCH` 相同 |
 | `POST /api/v1/admin/identities/export`、`POST /api/v1/admin/identities/import/bundle` | operator | 导出的每个条目都带着它的 `note`，恢复时随身份一起存下。恢复它的版本会拒绝的备注会被丢掉，而不是连身份一起不要。轮换设置不随之带走 |
 | `GET /api/v1/admin/logs/requests` | 所有角色，包括演示账号 | 每一行带 `identity_note`，即承接这次请求的身份的备注——身份没有备注时为 null，对演示账号永远为 null，因为备注正是有人写下某个登录身份是谁的账号的地方 |
-
-## B 站
-
-B 站走的是与另外两个平台相同的路由、参数和信封：`{platform}` 是 `bilibili`，权限范围是 `bilibili:read`。不同的是 ID 的形状、它提供哪些操作，以及有三个接口的行为方式，客户端在依赖它们之前应该先知道。
-
-### ID 与参数
-
-参数名属于这个 API 而不属于平台，所以沿用其他平台定下的拼写：
-
-| 对象 | 在 B 站上 | 参数 |
-| --- | --- | --- |
-| 视频 | bvid，例如 `BV1xx411c7mD`。也接受 av 号（`av170001` 或裸的 `170001`），会用纯算术换算成 bvid，不发任何请求 | `aweme_id` |
-| 作者 | 数字 `mid` | `sec_user_id` |
-| 评论 | 评论的 ID | `comment_id` |
-| 收藏夹 | 收藏夹的 ID | `collection_id` |
-| 合集 | `/user/mixes` 以 `mix_id` 返回的 `season_id` | `mix_id` |
-| 直播间 | `live.bilibili.com` 链接里的数字 | `room_id` |
-
-无论你发的是哪种形式，结果里的 `content_id` 永远是 bvid。作者的 `mid` 会同时出现在 `uid` 和 `sec_uid` 里，和抖音一样，所以任何结果里的 `sec_uid` 永远是作者类接口接受的那个 ID。B 站没有用户名式的 handle：`unique_id` 为 `null`。
-
-`url` 参数和 `/parse` 能识别的链接：
-
-| 类型 | 形式 |
-| --- | --- |
-| 视频 | `www.bilibili.com/video/BV…`、`www.bilibili.com/video/av…`、`m.bilibili.com/video/…`、嵌入播放器 `player.bilibili.com/player.html?bvid=…` |
-| 短链接 | `b23.tv/<code>`、`bili2233.cn/<code>`——和所有短链接一样交给 worker 展开 |
-| 作者 | `space.bilibili.com/<mid>`（也可以带 `/video` 或 `/upload`）、`m.bilibili.com/space/<mid>` |
-| 收藏夹 | `space.bilibili.com/<mid>/favlist?fid=<id>`、`www.bilibili.com/list/ml<id>` |
-| 直播间 | `live.bilibili.com/<房间号>`、`live.bilibili.com/h5/<房间号>` |
-
-`vd_source`、`spm_id_from`、`buvid`、`share_source` 这类分享与追踪参数会被丢掉；`p`（分 P）和 `t`（起始时间）会保留。国际站 `bilibili.tv` 是另一个服务，不受支持。
-
-### 它提供什么
-
-| 接口 | 在 B 站上 |
-| --- | --- |
-| `video` | 单个视频，由第二个请求补全——见下文 |
-| `video/comments` | 提供，默认按最热，`sort=new` 按最新；访客身份拿到的要少得多——见下文 |
-| `video/comments/replies` | 提供，按页码分页；访客只能拿到第一页——见下文 |
-| `user` | 作者资料 |
-| `user/posts` | UP 主的投稿；B 站防得最严的接口——见下文 |
-| `user/collections` | 作者公开的收藏夹 |
-| `collection/posts` | 某个收藏夹里的视频，按页码分页 |
-| `video/parts` | 视频的分 P——见下文 |
-| `popular` | 站点维护的四个榜单——见下文 |
-| `video/related` | 播放页在某个视频旁列出的 40 个视频，一次返回 |
-| `user/mixes` | UP 主的合集。空间页里在它旁边还列着旧版的「系列」，那是另一种 ID，`/mix/posts` 读不了，所以不返回——但分页仍把它们计算在内，所以最后一页可能是空的 |
-| `mix/posts` | 一个合集里的视频，无论请求第几页都一次返回全部 |
-| `search/posts`、`search/users` | 搜索页的视频和用户标签页，游客也能按页码翻页；匹配词外面的高亮标记会被去掉 |
-| `live` | 直播间；正在直播时，再发一个请求取拉流地址 |
-| `trending` | 搜索框下的热搜：只有 `board=hot` |
-| `user/likes`、`user/reposts`、`user/bookmarks`、`user/followers`、`user/following`、`collection`、`music`、`music/posts`、`hashtag`、`hashtag/posts` | `UNSUPPORTED_CONTENT`，指明平台和它缺少的能力 |
-
-`POST /api/v1/parse` 和识别其他平台一样识别 B 站链接，包括 `live.bilibili.com/<房间号>`。收藏夹链接返回的是这个收藏夹第一页的视频，因为 B 站没有单独的收藏夹详情。
-
-### 一个视频要两次请求
-
-B 站的详情应答里没有可播放的文件。所以实例会再发第二个请求 `playurl`，取视频第一个分 P 的流，并把它并进结果里。这个请求和其他请求一样经过调度、签名并写进请求日志，用的是它自己的接口名 `bilibili.content_streams`——在日志页上，一个视频会对应两行。如果它失败，详情照样返回，只是没有 `media.video`：丢了流，不该连已经拿到的标题、作者和计数也一起丢掉。
-
-这个流是一个渐进式 MP4，不是 DASH，所以下载出来是一个文件。实测访客身份在较早的投稿上最高拿到 1080p，在新近的投稿上是 720p。多 P 视频算一条作品，流取的是第一个分 P，除非 `part` 指定了别的——见[视频的分 P](#视频的分-p)。
-
-### 视频的分 P
-
-B 站的投稿可以分成好几 P——剧集分成好几集，课程分成好几章。它仍然是一条作品，只有一个 BV 号、一个标题和一组计数，`/video` 会在 `parts` 里列出它的分 P：每一 P 从 1 开始的序号 `part`、`cid`、`title`、`duration_ms`、`width` 和 `height`。单 P 视频列出它唯一的一 P；抖音和 TikTok 上 `parts` 为空。`GET /api/v1/bilibili/video/parts` 只返回这份列表，不带详情的其余部分，用的是更轻的不签名请求。
-
-在 `/video` 上加 `part=N`，返回的流就是那一 P 的而不是第一 P 的，`width` 和 `height` 也是那一 P 的。链接里的 `?p=N` 是同一个意思，也会这样读取，所以播放器当前所在的链接请求的就是它正在播放的那一 P；链接和 `part` 不一致时会被拒绝。超过最后一 P 会返回 `INVALID_PARAM`，并说明一共有几 P。读取后面分 P 的结果不会写进归档：归档保存的是带第一 P 文件的作品，也就是作品链接播放、普通下载保存的那一 P。
-
-`POST /api/v1/downloads` 上的 `part` 用来保存某一 P——见[多 P 视频的某一 P](./08-downloads-and-library.md#多-p-视频的某一-p)。
-
-### 热门榜单
-
-`GET /api/v1/bilibili/popular` 读取站点自己维护的榜单。`board` 选择是哪一个，每个都按站点自己的方式翻页：
-
-| `board` | 是什么 | 翻页 |
-| --- | --- | --- |
-| `hot`（默认） | 综合热门 | 按页码；`count` 最多 20。翻过最后一页时站点仍说还有更多并返回空页，所以空页会被报告为最后一页 |
-| `weekly` | 每周必看，每期 50 个视频，每周五更新 | 按期，最新的在前。第一页是最新一期，从期号索引里读出；游标是上一期的期号，传入期号就从那一期开始。第 1 期是最后一页。不存在的期号返回 `NOT_FOUND` |
-| `precious` | 入站必刷，编辑精选的经典视频 | 只有一页，大约一百个视频 |
-| `rank` | 全站排行榜 Top 100 | 只有一页 |
-
-每一项都是和 `user/posts` 同样形状的作品——标题、作者、计数、封面、时长——并且和所有列表一样会写进归档。实测（2026 年 10 月）四个榜单访客身份都能拿到；排行榜要带上排行榜页面发送的画布报告才行，本实例会带上。榜单对所有人都一样，所以在 `cache.list_ttl` 之内重复请求是免费的。抖音和 TikTok 返回 `UNSUPPORTED_CONTENT`。
-
-### 评论：访客只拿到三条
-
-对线上站点实测，B 站只给访客身份最热的三条评论（`sort=new` 时是最新的三条），并告诉它这就是最后一页。原样转交的话，一个有几千条评论的视频会被报告成只有三条。所以这个接口第一页优先使用已登录（导入的）B 站身份，后续每一页都必须用它——轮换里没有时返回 `IDENTITY_LOGIN_REQUIRED`。由访客应答的第一页会带上 `meta.guest_fallback`，这样访客拿到的三条评论就不会被误当成一个只有三条评论的视频。`count` 在这里会被接受但忽略：B 站的评论接口不接受分页大小。游标只对读出它的那种排序有效，翻页时请带上同一个 `sort`。回复（`comments/replies`）是下一层的同一回事：访客能拿到第一页（最多 20 条），之后的页都是空的，而第一页报告的总数更多，所以回复的后续页同样需要已登录身份。B 站所有的评论接口，包括 v4 用的按页码翻的 `/x/v2/reply`，对访客都是这样（2026-10-18 实测）。如何导入已登录身份见 [B 站身份](./06-identities-and-proxies.md#b-站身份)。
-
-### UP 主投稿列表
-
-`user/posts` 带签名（WBI），并附上空间页自己会发送的 canvas/WebGL 上报（`dm_img_*`）。即便如此，它也是 B 站防得最严的接口：同一个出口的一阵突发请求，无论请求头怎么写，都会在几分钟内拿到 HTTP 412 页面（实测）。本实例把它们报告为 `UPSTREAM_RISK_CONTROL`，并让该身份进入冷却。把请求摊开、使用代理会有帮助；这个接口的令牌桶本来就是所有 B 站接口里最慢的。同一天稍晚、在出口已经比较忙之后再测：即使每隔几秒才发一个请求，也有大约一半拿到 412——新铸造的访客身份和用过的一样，带不带 `bili_ticket` Cookie 也一样——不需要签名的 `recArchivesByKeywords` 列表也好不到哪里去。限制是按出口算的，而令牌桶是按身份计的，所以同一个出口上多几个访客身份不会多出余量，代理才会。见[故障排查](./14-troubleshooting.md#b-站-up-主投稿列表返回-http-412)。
-
-### 收藏夹与分页大小
-
-`user/collections` 接受一个作者——`mid` 或空间链接——一次应答就返回全部公开收藏夹。这就是一页：`cursor` 和 `count` 会被接受但忽略。没有公开收藏夹的作者返回空页。不存在的收藏夹返回 `NOT_FOUND`：B 站对它的应答是空的 `data`，这和它对空收藏夹的应答不一样。`collection/posts` 按页码分页，所以它的游标看起来是 `"2"`、`"3"`、…——照样原样发回去就好。
-
-B 站的分页大小上限是 **20**；`count` 超过它是 `400`。
 
 ## 不走信封的响应
 
@@ -829,13 +729,11 @@ def submit(client: httpx.Client, url: str) -> str:
     """Queue a parse and return the task id, retrying while the instance pushes back."""
     for attempt in range(5):
         try:
-            return unwrap(
-                client.post("/api/v1/parse", json={"url": url})
-            )["task_id"]
+            return unwrap(client.post("/api/v1/parse", json={"url": url}))["task_id"]
         except DtkError as exc:
             if exc.code not in RETRYABLE or attempt == 4:
                 raise
-            time.sleep(exc.retry_after or 2 ** attempt)
+            time.sleep(exc.retry_after or 2**attempt)
     raise RuntimeError("unreachable")
 
 
@@ -958,7 +856,7 @@ console.log(await collect(taskId));
 | 缓存 TTL，作者资料 *（设置项 `cache.author_ttl`）* | 900 秒 |
 | 缓存 TTL，任何分页列表 *（设置项 `cache.list_ttl`）* | 300 秒 |
 | 任务合并占位存活时间 | 90 秒 |
-| 平台分页大小（`count`） | 默认 20，最大 50 或该平台自己更低的上限（TikTok 为 35，B 站为 20） |
+| 平台分页大小（`count`） | 默认 20，最大 50 或该平台自己更低的上限（TikTok 为 35） |
 | 归档分页大小（`limit`） | 默认 50，最大 200 |
 | 下载 / 管理列表（`limit`） | 默认 100，最大 500 |
 | 单次批量条数 | 50 |

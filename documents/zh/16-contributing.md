@@ -1,7 +1,7 @@
 # 参与开发
 
 > **[Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)** ——
-> 自部署的抖音 / TikTok / B 站数据接口服务：REST、MCP 和 Web 控制台，身份池自维护。
+> 自部署的抖音 / TikTok 数据接口服务：REST、MCP 和 Web 控制台，身份池自维护。
 > [文档首页](../README.zh-CN.md) · [English](../en/16-contributing.md)
 
 这一页写给想改代码的人。读完你应该能搭好开发环境、认得清目录结构、在本地跑起 API、worker 和控制台，跑通测试套件的每一层，并让一次改动通过 CI 的全部门禁。
@@ -245,7 +245,7 @@ make test-unit          # uv run pytest tests/unit tests/replay -q
 
 回放测试把存下来的响应体直接喂给平台解析器——`dict` 进，模型出，不做 IO——这之所以可能，正是因为解析器是纯函数。它们还断言**归一化一致性**：对同一个逻辑对象，每个平台都必须产出相同的字段集合，差别只能在于哪些字段是 `None`。单平台的测试永远发现不了它们何时开始分叉。
 
-`tests/fixtures/<platform>/` 里一种响应形态一个 JSON 文件，每个平台带哪些由 `tests/replay/support.py` 列出。抖音和 TikTok 共有一组（正常视频、图集、已删除作品、私密作品、长文案、作者资料、作品分页、评论、评论回复、两种风控形态，以及相关推荐、音乐、话题、合集列表和直播间的形态——找得到的和找不到的），各自再加上只有自己提供的——抖音是夹着实况图的图集和热榜，TikTok 是话题下的作品和搜索；B 站有自己的一组，因为它的形态不一样——没有图集，视频详情和直播间之后都还跟着第二个响应，还有只有它提供的分 P 列表和热门榜。新增或替换之前请先读 `tests/fixtures/README.md`——脱敏规则写在那里，而且 `tests/replay/test_platform_contract.py` 会因为一个含有凭据形状 key 的 fixture 直接让构建失败。
+`tests/fixtures/<platform>/` 里一种响应形态一个 JSON 文件，每个平台带哪些由 `tests/replay/support.py` 列出。抖音和 TikTok 共有一组（正常视频、图集、已删除作品、私密作品、长文案、作者资料、作品分页、评论、评论回复、两种风控形态，以及相关推荐、音乐、话题、合集列表和直播间的形态——找得到的和找不到的），各自再加上只有自己提供的——抖音是夹着实况图的图集和热榜，TikTok 是话题下的作品和搜索。新增或替换之前请先读 `tests/fixtures/README.md`——脱敏规则写在那里，而且 `tests/replay/test_platform_contract.py` 会因为一个含有凭据形状 key 的 fixture 直接让构建失败。
 
 要知道现在这些 fixture 到底是什么：**它们每一个都是照着 V4 的解析与请求代码手写出来的**，不是从真实平台抓下来的，发版之前应当被真实抓包替换掉。README 里就是这么写的，`test_fixture_readme_states_they_are_hand_built` 把这段提示钉住，免得它在某次编辑里悄悄消失。在真实抓包补上之前，回放测试全绿的含义是“解析器做的事和我们以为平台做的事一致”，而不是“解析器和平台一致”。
 
@@ -412,7 +412,7 @@ make smoke        # ./scripts/smoke.sh
 
 5. **接上面向调用方的参数名。** 在 `src/dtk/worker/registry.py` 里，如果是新能力就加一个 `Capability` 值，然后在 `_ARGUMENTS` 里加一条，把规范参数名（`content_id`、`author_id`、`unique_id`、`mix_id`、`comment_id`、`cursor`、`count`）映射到该平台自己的参数名，再在 `_CACHE_TTL_KEYS` 里加一条。注册表会在 import 时拿你的映射去比对真实的构造器签名，所以拼错是一个 import 错误，而不是一个运行时错误。
 
-   `P0_CAPABILITIES` 里的能力是每个平台都必须具备的。此外的都是可选、按平台声明，因为各平台确实不一样——TikTok 把作品归到它自己暴露成独立列表的合集里，抖音只对已登录的身份提供作者的喜欢列表，B 站则根本不提供喜欢列表，而视频分 P 和热门榜只有 B 站有。接口健康看板 `GET /api/v1/admin/endpoints/health` 按平台列出每一个已声明的接口，控制台上的运维者据此能看清哪项能力在哪个平台上有。普通调用方去问 `GET /api/v1/system/capabilities`：所有角色和任何 API Key 都能读它，它公布的正是内容路由据以拒绝的那张注册表，所以两者不可能对不上。没先问的调用方会以 `UNSUPPORTED_CONTENT` 的形式碰到这种差异——它的 `details.supported` 写着哪些平台提供这项操作。
+   `P0_CAPABILITIES` 里的能力是每个平台都必须具备的。此外的都是可选、按平台声明，因为各平台确实不一样——TikTok 把作品归到它自己暴露成独立列表的合集里，抖音只对已登录的身份提供作者的喜欢列表，直播间观众榜也只有抖音有。接口健康看板 `GET /api/v1/admin/endpoints/health` 按平台列出每一个已声明的接口，控制台上的运维者据此能看清哪项能力在哪个平台上有。普通调用方去问 `GET /api/v1/system/capabilities`：所有角色和任何 API Key 都能读它，它公布的正是内容路由据以拒绝的那张注册表，所以两者不可能对不上。没先问的调用方会以 `UNSUPPORTED_CONTENT` 的形式碰到这种差异——它的 `details.supported` 写着哪些平台提供这项操作。
 
 6. **暴露出去。** 在 `src/dtk/api/routes/content.py` 里加一条 REST 路由，用 `openapi_extra={I18N_KEY: "<key>", **ASYNC_RESPONSES}` 声明，并在 `src/dtk/i18n/locales/en.json` 和 `zh.json` 两边都写上 `openapi.op.<key>.summary` / `.description`。`tests/unit/test_i18n.py` 和 `tests/unit/test_openapi_completeness.py` 会因为“操作没有文案”“参数没有 `description=`”“中文文档里还是英文”而失败。路由函数的 docstring 就是 FastAPI 用作英文描述的那段。
 
