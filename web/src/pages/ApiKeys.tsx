@@ -286,7 +286,7 @@ export default function ApiKeys() {
   }
 
   const errorText = (error: DraftError | undefined): string | undefined =>
-    error ? t(error.key, error.args) : undefined
+    error ? t(error.key, error.args ?? {}) : undefined
 
   /**
    * The clock used to classify a key as expired.

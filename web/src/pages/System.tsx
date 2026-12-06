@@ -639,7 +639,7 @@ export default function System() {
                 </div>
                 {releaseError ? (
                   <Banner tone="caution" icon={<AlertIcon size={14} />}>
-                    {t(releaseError.key, releaseError.args)}
+                    {t(releaseError.key, releaseError.args ?? {})}
                   </Banner>
                 ) : release ? (
                   <Banner

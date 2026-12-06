@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation } from 'wouter'
 
@@ -221,7 +222,7 @@ export default function Login() {
   )
 }
 
-type Translate = (key: string, options?: Record<string, unknown>) => string
+type Translate = TFunction<readonly ['console', 'common']>
 
 /**
  * One message for every credential rejection, whatever the server said.
