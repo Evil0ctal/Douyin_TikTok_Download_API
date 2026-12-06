@@ -380,7 +380,7 @@
     "session": {
       "ok": "有效",
       "missing": "缺失",
-      "too_short": "仅引导值",
+      "too_short": "长度不足",
       "unknown": "未知",
       "checked": "检查了 {cookie}：{verdict}",
       "check": "检查登录态",

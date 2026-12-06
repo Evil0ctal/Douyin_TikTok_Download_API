@@ -75,10 +75,10 @@ export function needsReset(row: IdentityRow): boolean {
 /**
  * Session verdicts that mean the credential is spent, mirroring
  * `_session_health` in src/dtk/api/routes/admin/identities.py. `missing` holds
- * no session value at all; `too_short` holds the bootstrap value the document
- * sets rather than the one the platform SDK replaces it with. A request
- * carrying either is refused with a perfectly correct signature, so neither can
- * serve traffic, and neither is worth an operator's attention by default.
+ * no session value at all; `too_short` holds one shorter than any the
+ * platform issues. A request carrying either is refused with a perfectly
+ * correct signature, so neither can serve traffic, and neither is worth an
+ * operator's attention by default.
  */
 export const DEAD_SESSION: ReadonlySet<string> = new Set(['missing', 'too_short'])
 

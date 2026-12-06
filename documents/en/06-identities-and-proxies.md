@@ -114,21 +114,21 @@ line under the toolbar, because reading them as one number is how people
 misdiagnose a pool.
 
 **Credential** is a static check on the stored jar. No network, no history: is
-the session cookie present, and is it long enough to be a real session rather
-than the bootstrap value a first-time visitor gets?
+the session cookie present, and is it long enough to be a real one rather than
+a fragment?
 
 | Verdict | Meaning |
 | --- | --- |
 | `ok` (Complete) | The session cookie is present and long enough. |
 | `missing` (Missing) | The jar holds no session value at all. |
-| `too_short` (Bootstrap only) | The value is the one the HTML document sets, not the one the platform's own JavaScript replaces it with. A request carrying it is refused **with a perfectly correct signature**. |
+| `too_short` (Too short) | The value is shorter than any the platform issues. A request carrying it is refused **with a perfectly correct signature**. |
 | `unknown` (Unreadable) | The jar could not be decrypted, or this platform has no session cookie registered. |
 
 The cookie that decides it, per platform:
 
 | Platform | Cookie | Minimum length treated as a real session |
 | --- | --- | --- |
-| `tiktok` | `msToken` | 144 |
+| `tiktok` | `msToken` | 120 |
 | `douyin` | `UIFID_TEMP` | 32 |
 
 Douyin's value goes by more than one name: a minted identity holds `UIFID_TEMP`,

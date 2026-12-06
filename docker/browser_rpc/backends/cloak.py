@@ -260,19 +260,32 @@ NAVIGATION_POLL_SECONDS: Final = 0.05
 CLOSE_TIMEOUT_SECONDS: Final = 5.0
 
 #: The session cookie a mint must come home with, per platform, as
-#: ``(name, minimum length)``. Only TikTok has one: its ``msToken`` arrives twice,
-#: and the short first value produces signatures the platform refuses. Douyin has
+#: ``(name, minimum length)``. Only TikTok has one, its ``msToken``. Douyin has
 #: no equivalent - its signing inputs are present as soon as the jar is.
+#:
+#: The minimum says "a token", not "the right kind of token". It was 144, on a
+#: 2026-09-08 measurement that every identity minted with a 128-character token
+#: was refused and every one with a 152-character token signed. Issue #845
+#: reported the opposite through proxies, and on 2026-12-05 one session's own
+#: tokens were swapped into an otherwise unchanged jar and sent natively: the
+#: 128-character ones returned a post list 21 of 21 times, the 152-character
+#: ones 14 of 16, until the jar's use budget ran out for both alike
+#: (`dtk.identity.rotation`). A session holds several of each - the page
+#: rotates its token every second or so for its first ten, and the length
+#: flips between the two - so length is not what makes one usable, and 144
+#: failed mints, with 502s, whose token was fine. 120 is below every real
+#: token seen (124-168 in #845) and still refuses what this gate is for: no
+#: token, an empty seal (#832) and a fragment.
 #:
 #: It is also what a signing page loaded with such a token has to seal before
 #: it counts as ready - see `_await_sdk` - because the token a page seals is the
 #: one its request carries.
 SESSION_COOKIE_MINIMUMS: Final[Mapping[Platform, tuple[str, int]]] = MappingProxyType(
-    {Platform.TIKTOK: ("msToken", 144)}
+    {Platform.TIKTOK: ("msToken", 120)}
 )
 
-#: How long to keep polling for it, and how often. The SDK normally replaces the
-#: bootstrap token within a second of the flat wait above.
+#: How long to keep polling for it, and how often. The first token normally
+#: arrives within a few seconds of the document.
 SESSION_COOKIE_WAIT_SECONDS: Final = 15.0
 SESSION_COOKIE_POLL_SECONDS: Final = 0.5
 
@@ -808,20 +821,18 @@ class CloakBackend:
     async def _await_session_cookie(
         self, context: Any, plan: MintPlan, page: Any = None
     ) -> dict[str, str]:
-        """Read the jar once the platform's session token is the usable one.
+        """Read the jar once the platform's session token has arrived.
 
         The flat wait above is enough for the guest cookies, but not always for
-        TikTok's ``msToken``: the document sets a short bootstrap value and the
-        SDK replaces it a moment later with the one its own requests carry. Both
-        are called ``msToken`` and both look plausible in the pool.
+        TikTok's ``msToken``: the first one comes on an app API response, about
+        two to five seconds into a healthy load. A jar without one signs
+        requests the platform refuses, and nothing downstream can tell that from
+        a broken signer, so a mint that never gets one fails here rather than
+        handing the pool an entry that cannot work; the caller already retries.
 
-        Measured on 2026-09-08 across a 13-identity pool: every identity minted
-        with a 152-character token signed successfully, and every identity minted
-        with a 128-character one was refused - with a correct signature, because
-        the token is inside the sealed bytes. Nothing downstream can tell the two
-        apart, so an identity minted too early is a permanently broken pool entry
-        that reports as a signing failure. Failing the mint is the cheaper
-        outcome, and the caller already retries.
+        This used to wait for a 144-character token as well, and fail on the
+        128-character ones that arrive first. They work as well as the longer
+        ones (`SESSION_COOKIE_MINIMUMS`, #845).
 
         A landing page that has left the platform ends the wait at once: no
         token can arrive on chrome-error://, and the 15 seconds spent finding
@@ -1050,10 +1061,12 @@ async def _await_sdk(
     all is judged as before.
 
     Not for any other page. An anonymous one (prewarm's, the self-check's
-    reference) and one for a jar with no token each sealed only the
-    128-character bootstrap token for the whole 25s, once, and holding them to
-    it turns what they always answered at once into a 25s failure - which
-    nothing measured says is the better outcome for them. The cost is known:
+    reference) and one for a jar with no token each sealed only a
+    128-character token for the whole 25s, once, and holding them to the 144
+    this gate then asked for turned what they always answered at once into a
+    25s failure. Such a token is usable (#845), and 120 no longer asks for
+    more, but the gate stays off for them: nothing measured says waiting is
+    the better outcome there. The cost is known:
     the first request after a rebind for a jar with no token is refused - 0/6
     in the #832 review, in every query and cookie variant - as it was before
     the gate, and puts the identity in cooldown; the same page signed about 60s
@@ -1211,9 +1224,9 @@ def _session_cookie_shortfall(
     The three cases point at different things. Zero means nothing of the
     platform's app answered at all - measured on a healthy TikTok load, the
     first token arrives about 1.9s in on an app API response, not on the HTML
-    document - so the exit is the suspect. A short token means the app answered
-    and the SDK had not replaced its bootstrap value yet. A page somewhere else
-    entirely says where it went.
+    document - so the exit is the suspect. A token shorter than any the platform
+    has been seen to issue means it changed what it issues. A page somewhere
+    else entirely says where it went.
     """
     if where is not None:
         return (
@@ -1231,7 +1244,7 @@ def _session_cookie_shortfall(
             "response rather than on the page, so nothing of the platform's app answered "
             "through this exit"
         )
-    return f"{shortfall}; only the bootstrap token arrived and the SDK never replaced it"
+    return f"{shortfall}; that is shorter than any the platform has been seen to issue"
 
 
 def _holds_session_token(platform: Platform, cookies: Mapping[str, str] | None) -> bool:
@@ -1268,7 +1281,7 @@ def _unusable_sealed_token(
 
     Worded like `_session_cookie_shortfall`, because it is the same token
     failing to arrive: none at all means the platform's app never answered
-    through this exit, a short one that the bootstrap value was never replaced.
+    through this exit, a short one that the platform changed what it issues.
     The probe count is in the "(N probes)" shape the service strips when it
     compares two attempts' failures.
     """
@@ -1285,7 +1298,7 @@ def _unusable_sealed_token(
             suspect=Suspect.EXIT,
         )
     return BackendFailure(
-        f"{head}; only the bootstrap token arrived and the SDK never replaced it",
+        f"{head}; that is shorter than any the platform has been seen to issue",
         suspect=Suspect.BUNDLE,
     )
 

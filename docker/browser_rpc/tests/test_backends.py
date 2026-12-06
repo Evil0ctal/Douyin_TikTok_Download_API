@@ -480,7 +480,7 @@ class TestATikTokPageIsReadyWhenItsTokenIs:
 
     Measured 2026-11-20: a page bound to a jar holding a 152-character token
     sealed an empty msToken for its first 0.1-1.4s, longer through the service;
-    a page whose jar had none sealed the 128-character bootstrap token for
+    a page whose jar had none sealed a 128-character token for
     seconds. Signatures from the first 0.3s were refused even with the jar's
     live token in the Cookie header, 4 of 4, and readiness answered yes on the
     first probe that signed - so the first caller after every rebind got one.
@@ -492,24 +492,36 @@ class TestATikTokPageIsReadyWhenItsTokenIs:
     JAR: Final = MappingProxyType({"ttwid": "t", "msToken": "j" * 152})
 
     async def test_the_page_is_handed_over_once_its_token_is_usable(self, tmp_path: Path) -> None:
+        """A 128-character seal is a usable one (#845); the empty ones are not."""
         page = SealingPage(["", "", "t" * 128, "t" * 152])
         context = await self._backend(tmp_path, page).open_signing_context(
             Platform.TIKTOK, FALLBACK_PROFILE, cookies=self.JAR
         )
-        assert page.probes == 4
+        assert page.probes == 3
+        await context.close()
+
+    async def test_a_jar_holding_a_128_character_token_waits_out_the_empty_seal(
+        self, tmp_path: Path
+    ) -> None:
+        """#845: that jar holds a usable token, so its page is held to one too."""
+        page = SealingPage(["", "t" * 128])
+        context = await self._backend(tmp_path, page).open_signing_context(
+            Platform.TIKTOK, FALLBACK_PROFILE, cookies={"ttwid": "t", "msToken": "b" * 128}
+        )
+        assert page.probes == 2
         await context.close()
 
     @pytest.mark.parametrize(
         "jar",
-        [None, {"ttwid": "t"}, {"ttwid": "t", "msToken": "b" * 128}],
-        ids=["anonymous", "no-token", "bootstrap-token"],
+        [None, {"ttwid": "t"}, {"ttwid": "t", "msToken": "b" * 60}],
+        ids=["anonymous", "no-token", "fragment"],
     )
     async def test_a_page_for_a_jar_with_no_usable_token_is_judged_as_before(
         self, tmp_path: Path, jar: dict[str, str] | None
     ) -> None:
         """Measured: an anonymous page and one for a jar with no token each
-        sealed only the bootstrap token for the whole 25s, while every page for
-        a jar holding a usable one sealed its own within 0.8-3.5s."""
+        sealed only a 128-character token for the whole 25s, while every page
+        for a jar holding a longer one sealed its own within 0.8-3.5s."""
         page = SealingPage(["t" * 128])
         context = await self._backend(tmp_path, page).open_signing_context(
             Platform.TIKTOK, FALLBACK_PROFILE, cookies=jar
@@ -540,7 +552,7 @@ class TestATikTokPageIsReadyWhenItsTokenIs:
         ("token", "says", "suspect"),
         [
             ("", "nothing of the platform's app answered through this exit", Suspect.EXIT),
-            ("t" * 128, "only the bootstrap token arrived", Suspect.BUNDLE),
+            ("t" * 60, "shorter than any the platform has been seen to issue", Suspect.BUNDLE),
         ],
     )
     async def test_a_token_that_never_matures_is_not_handed_out(
@@ -560,7 +572,7 @@ class TestATikTokPageIsReadyWhenItsTokenIs:
         message = str(excinfo.value)
         assert "could not seal a usable msToken within 2s (" in message
         assert f"it seals one of {len(token)} characters" in message
-        assert "at least 144" in message
+        assert "at least 120" in message
         assert says in message
         assert excinfo.value.suspect is suspect
         assert browser.closed == 1
@@ -794,7 +806,7 @@ class TestAMintWhoseLandingPageLeft:
         ("token", "says"),
         [
             ("", "nothing of the platform's app answered"),
-            ("t" * 128, "only the bootstrap token arrived"),
+            ("t" * 60, "shorter than any the platform has been seen to issue"),
         ],
     )
     async def test_how_short_the_token_fell_says_what_to_look_at(
@@ -811,6 +823,23 @@ class TestAMintWhoseLandingPageLeft:
         message = str(excinfo.value)
         assert f"msToken is {len(token)} characters after 0s" in message
         assert says in message
+
+    @pytest.mark.parametrize("length", [124, 128, 152, 168])
+    async def test_every_token_the_platform_issues_finishes_a_mint(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, length: int
+    ) -> None:
+        """#845: a mint holding a 128-character token failed with a 502, and that
+        token answered as well as the longer ones. The lengths are the ones seen."""
+        monkeypatch.setattr(cloak, "SESSION_COOKIE_WAIT_SECONDS", 0.0)
+        backend = CloakBackend(Settings(backend="cloak"))
+        page = StubPage()
+        page.url = "https://www.tiktok.com/"
+        jar = [{"name": "msToken", "value": "t" * length}, {"name": "ttwid", "value": "x"}]
+
+        cookies = await backend._await_session_cookie(
+            self.JarContext(jar), self._plan(tmp_path), page
+        )
+        assert len(cookies["msToken"]) == length
 
 
 class TestTheSdkUrlIsTheWholeAnswer:

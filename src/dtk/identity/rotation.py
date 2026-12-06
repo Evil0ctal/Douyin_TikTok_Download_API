@@ -16,15 +16,15 @@ rejections were.
 
 What is refused, and why each one:
 
-* **A value shorter than the session's own for a sealed token.** TikTok's home
-  page plants a 128-character bootstrap ``msToken`` before the page's SDK swaps
-  in the usable one of at least 144 (measured while minting), and a request
-  carrying a wrong token is refused where one carrying none is not. dtk reads
-  that page as the identity to learn its device id, so taking its cookies at
-  face value could replace a working token with the bootstrap one on the
-  identity's first use. On 2026-11-20 the page did not send one in Set-Cookie
-  to a jar that already held a token - it re-sent ``tt_chain_token``
-  unchanged - but the rule does not lean on that staying true.
+* **A value too short to be a sealed token at all.** A request carrying a
+  wrong token is refused where one carrying none is not, so a fragment must
+  never replace a working token. The floor used to be 144, to keep out the
+  128-character token TikTok's home page plants first, on the measurement
+  that such tokens were refused; dtk reads that page as the identity to learn
+  its device id. Issue #845 and a measurement on 2026-12-05 found them as
+  usable as the longer ones - see ``SESSION_COOKIE_MINIMUMS`` in
+  docker/browser_rpc/backends/cloak.py - so a newer one of either length is
+  taken, like any other rotation.
 * **A value that is not RFC 6265 cookie-octets, or is absurdly long.** The jar
   is stored as one ``name=value; ...`` header; a ``;`` or a space in a value
   would split it into cookies nobody set.
@@ -48,10 +48,10 @@ from dtk.core.types import Platform
 
 #: The shortest value a response may write over these cookies, per platform.
 #: TikTok's figure is the same one browser-rpc's mint waits for
-#: (``SESSION_COOKIE_MINIMUMS`` in docker/browser_rpc/backends/cloak.py): every
-#: token at or above it signed, every 128-character bootstrap token was refused.
+#: (``SESSION_COOKIE_MINIMUMS`` in docker/browser_rpc/backends/cloak.py): below
+#: every token the platform has been seen to issue, 124 to 168 characters.
 SEALED_MINIMUMS: Final[Mapping[Platform, Mapping[str, int]]] = MappingProxyType(
-    {Platform.TIKTOK: MappingProxyType({"msToken": 144})}
+    {Platform.TIKTOK: MappingProxyType({"msToken": 120})}
 )
 
 #: Browsers cap a cookie at about 4 KB; nothing the platforms set comes close.

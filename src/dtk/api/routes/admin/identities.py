@@ -80,18 +80,19 @@ def _pool(request: Request) -> IdentityPool:
 
 
 #: The session value each platform issues to a browser and no algorithm can
-#: produce, with the length below which it is the bootstrap value rather than
-#: the usable one. Measured 2026-09-08 across a 13-identity pool: every TikTok
-#: identity holding a 152-character msToken signed successfully, and every one
-#: holding the 128-character document value was refused - with a correct
-#: signature, because the token is inside the sealed bytes.
+#: produce, with the length below which it cannot be a real one. TikTok's
+#: figure is browser-rpc's mint minimum (``SESSION_COOKIE_MINIMUMS`` in
+#: docker/browser_rpc/backends/cloak.py). It was 144, which read every identity
+#: holding the 128-character token TikTok sets first as a spent session; #845
+#: and a measurement on 2026-12-05 found that token as usable as the longer
+#: ones.
 #:
 #: This is the signal that was missing. A spent or bootstrap session looks
 #: exactly like a broken signer from the outside, and the console had no way to
 #: tell an operator which one they were looking at.
 _SESSION_COOKIE: Final[Mapping[str, tuple[str, int]]] = MappingProxyType(
     {
-        Platform.TIKTOK.value: ("msToken", 144),
+        Platform.TIKTOK.value: ("msToken", 120),
         Platform.DOUYIN.value: ("UIFID_TEMP", 32),
     }
 )

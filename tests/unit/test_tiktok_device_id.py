@@ -298,15 +298,24 @@ class TestThePagesCookies:
         api_call = transport.senders[-1]
         assert api_call.cookies["ttwid"] == "rotated"
 
-    async def test_its_bootstrap_token_never_replaces_the_usable_one(self) -> None:
-        """The HTML document sets a 128-character msToken before the SDK swaps
-        in the real one; keeping it would break the identity on its first use."""
+    async def test_a_token_fragment_never_replaces_the_usable_one(self) -> None:
+        """A request carrying a wrong token is refused where one with none is not."""
         pool = self.pool()
-        transport = Transport(_html(200, page(), {"msToken": "b" * 128}))
+        transport = Transport(_html(200, page(), {"msToken": "f" * 60}))
         await fetch_detail(tiktok_service(pool, transport))
 
         assert pool.identity.cookies["msToken"] == self.USABLE
         assert transport.senders[-1].cookies["msToken"] == self.USABLE
+
+    async def test_the_documents_own_token_is_kept_like_any_other(self) -> None:
+        """#845: the 128-character msToken the HTML document sets answered as
+        well as the longer ones, so it rotates in like any newer token."""
+        pool = self.pool()
+        transport = Transport(_html(200, page(), {"msToken": "b" * 128}))
+        await fetch_detail(tiktok_service(pool, transport))
+
+        assert pool.absorbed == [(IDENTITY_ID, ("msToken",))]
+        assert transport.senders[-1].cookies["msToken"] == "b" * 128
 
     async def test_a_page_that_stated_no_id_still_sets_its_cookies(self) -> None:
         """Kept the way any answer's are; the id is asked for again later."""

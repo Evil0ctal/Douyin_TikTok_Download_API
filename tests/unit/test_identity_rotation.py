@@ -14,7 +14,10 @@ from dtk.identity.importing import to_cookie_header
 from dtk.identity.rotation import MAX_JAR_BYTES, MAX_VALUE_LENGTH, SEALED_MINIMUMS, rotate
 
 USABLE = "u" * 152
-BOOTSTRAP = "b" * 128
+#: The token TikTok's home page sets first, as usable as the longer ones (#845).
+FIRST = "b" * 128
+#: Shorter than any token the platform has been seen to issue.
+FRAGMENT = "f" * 60
 
 
 class TestWhatIsKept:
@@ -46,20 +49,26 @@ class TestWhatIsKept:
 
 
 class TestTheSealedToken:
-    def test_the_bootstrap_token_never_replaces_a_usable_one(self) -> None:
-        """TikTok's HTML sets the 128-character bootstrap msToken, and dtk reads
-        that page as the identity to learn its device id."""
-        rotation = rotate(Platform.TIKTOK, {"msToken": USABLE}, {"msToken": BOOTSTRAP})
+    def test_a_fragment_never_replaces_a_usable_token(self) -> None:
+        rotation = rotate(Platform.TIKTOK, {"msToken": USABLE}, {"msToken": FRAGMENT})
 
         assert rotation.jar["msToken"] == USABLE
         assert rotation.refused == ("msToken",)
 
     def test_nor_fills_an_empty_slot(self) -> None:
         """TikTok lets a request with no token through and refuses one with the
-        wrong token, so a bootstrap value is worse than none."""
-        rotation = rotate(Platform.TIKTOK, {}, {"msToken": BOOTSTRAP})
+        wrong token, so a fragment is worse than none."""
+        rotation = rotate(Platform.TIKTOK, {}, {"msToken": FRAGMENT})
 
         assert "msToken" not in rotation.jar
+
+    def test_the_first_token_a_session_holds_rotates_in_too(self) -> None:
+        """#845: the 128-character token TikTok's home page sets first answered
+        as well as the longer ones, and this used to refuse it."""
+        rotation = rotate(Platform.TIKTOK, {"msToken": USABLE}, {"msToken": FIRST})
+
+        assert rotation.jar["msToken"] == FIRST
+        assert rotation.changed == ("msToken",)
 
     def test_a_usable_token_rotates(self) -> None:
         rotation = rotate(Platform.TIKTOK, {"msToken": USABLE}, {"msToken": "n" * 148})
@@ -67,12 +76,12 @@ class TestTheSealedToken:
         assert rotation.jar["msToken"] == "n" * 148
 
     def test_douyin_does_not_check_its_ms_token_and_neither_do_we(self) -> None:
-        rotation = rotate(Platform.DOUYIN, {"msToken": USABLE}, {"msToken": BOOTSTRAP})
+        rotation = rotate(Platform.DOUYIN, {"msToken": USABLE}, {"msToken": FRAGMENT})
 
-        assert rotation.jar["msToken"] == BOOTSTRAP
+        assert rotation.jar["msToken"] == FRAGMENT
 
     def test_the_minimum_is_the_one_browser_rpc_mints_against(self) -> None:
-        assert SEALED_MINIMUMS[Platform.TIKTOK]["msToken"] == 144
+        assert SEALED_MINIMUMS[Platform.TIKTOK]["msToken"] == 120
 
 
 class TestWhatWouldCorruptTheJar:

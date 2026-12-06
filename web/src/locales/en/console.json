@@ -380,7 +380,7 @@
     "session": {
       "ok": "Live",
       "missing": "None",
-      "too_short": "Bootstrap only",
+      "too_short": "Too short",
       "unknown": "Unknown",
       "checked": "Checked {cookie}: {verdict}",
       "check": "Check the login",

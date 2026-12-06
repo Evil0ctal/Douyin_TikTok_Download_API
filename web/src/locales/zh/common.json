@@ -105,7 +105,7 @@
     "credential": {
       "ok": "完整",
       "missing": "缺失",
-      "too_short": "仅引导值",
+      "too_short": "长度不足",
       "unknown": "无法判断"
     }
   },

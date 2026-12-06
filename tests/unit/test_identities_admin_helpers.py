@@ -13,6 +13,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from types import MappingProxyType
 
+import pytest
+
 from dtk.api.routes.admin.identities import (
     _cookie_role,
     _count_logins,
@@ -62,6 +64,21 @@ class TestSessionVerdict:
             "verdict": "too_short",
             "held": True,
         }
+
+    @pytest.mark.parametrize("length", [124, 128, 152, 168])
+    def test_every_tiktok_token_the_platform_issues_is_a_live_session(self, length: int) -> None:
+        """#845: the 128-character token TikTok sets first read as a spent
+        session, and answered as well as the longer ones."""
+        jar = {"msToken": "t" * length, "ttwid": "SYNTHETIC"}
+        assert _session_health("tiktok", jar) == {
+            "cookie": "msToken",
+            "verdict": "ok",
+            "held": True,
+        }
+
+    def test_a_tiktok_token_fragment_is_too_short(self) -> None:
+        jar = {"msToken": "t" * 60}
+        assert _session_health("tiktok", jar)["verdict"] == "too_short"
 
     def test_a_douyin_jar_without_one_names_the_cookie_a_mint_yields(self) -> None:
         assert _session_health("douyin", {"ttwid": "SYNTHETIC"}) == {
