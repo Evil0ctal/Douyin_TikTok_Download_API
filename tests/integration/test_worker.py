@@ -1319,7 +1319,7 @@ async def test_rotated_cookies_are_kept_encrypted_and_read_back(
     db_engine, redis_client, cleanup_identities
 ):
     """What a response sets reaches the next load of the identity, in the
-    caller's own transaction, and a bootstrap msToken never replaces the
+    caller's own transaction, and an msToken fragment never replaces the
     session's usable one."""
     pool = IdentityPool(Cipher(SECRET))
     usable = "u" * 152
@@ -1340,7 +1340,7 @@ async def test_rotated_cookies_are_kept_encrypted_and_read_back(
         changed = await pool.absorb_cookies(
             session,
             str(identity_id),
-            {"odin_tt": "rotated", "msToken": "b" * 128, "tt_chain_token": "chain"},
+            {"odin_tt": "rotated", "msToken": "f" * 60, "tt_chain_token": "chain"},
         )
         await session.commit()
 
