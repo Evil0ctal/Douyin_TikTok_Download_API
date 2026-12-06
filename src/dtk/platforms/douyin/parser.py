@@ -293,10 +293,33 @@ def _live_clip(item: Node, *, require_media: bool) -> VideoStream | None:
     return clip
 
 
+def _slide_picture(item: Node) -> Image | None:
+    """A slide's own picture, or the cover of its clip when it has none.
+
+    Albums mix video clips in with their stills. Measured 2026-12-05 on the
+    author in #847: a clip slide is ``clip_type: 4`` (a live photo is 5, a still
+    2) with the clip under its own ``video``. Six of seven carried a picture as
+    well; the seventh sent ``uri: ""`` and ``url_list: []``, and that empty
+    list failed the whole page of posts. The clip's cover is what the app
+    shows for that slide, so it is the picture.
+    """
+    image = image_from_url_list(item.data)
+    if image is not None:
+        return image
+    video = item.opt_child("video")
+    if video is None:
+        return None
+    for key in ("cover", "origin_cover"):
+        cover = image_from_url_list(video.get(key))
+        if cover is not None:
+            return cover
+    return None
+
+
 def _album_images(detail: Node, *, require_media: bool) -> list[AlbumImage]:
     images: list[AlbumImage] = []
     for item in detail.opt_children("images"):
-        image = image_from_url_list(item.data)
+        image = _slide_picture(item)
         if image is None:
             raise item.missing("url_list")
         images.append(

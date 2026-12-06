@@ -247,6 +247,56 @@ def test_an_album_of_stills_has_no_clips() -> None:
     assert [image.video for image in content.media.images] == [None, None, None]
 
 
+def test_a_clip_slide_without_a_picture_shows_its_clips_cover() -> None:
+    """#847: an album can hold video clips beside its stills.
+
+    A clip slide is ``clip_type: 4``, with the clip under its own ``video`` the
+    way a live photo's is. Most also carry a picture; some send ``uri: ""`` and
+    ``url_list: []``, and the clip's cover is then the slide's only picture.
+    That empty list failed every list of posts that held one.
+    """
+    content = parser.parse_content(fixture("video_mixed_album"), fetched_at=FETCHED_AT)
+
+    assert content.kind is ContentKind.IMAGE_ALBUM
+    assert content.media.video is None
+    first, second, still = content.media.images
+
+    assert first.url == (
+        "https://p3-pc-sign.example-cdn.invalid/tos-cn-p-0015/"
+        "synthetic-mixed-cover-1~tplv-dy-resize-origshort-autoq-75:330.jpeg"
+    )
+    assert len(first.urls) == 2
+    assert (first.width, first.height) == (720, 1280)
+    assert first.video is not None
+    assert "synthetic-mixed-clip-1" in first.video.url
+    assert first.video.size_bytes == 1724001
+
+    # A picture of its own wins over the cover.
+    assert second.url.endswith("synthetic-mixed-2~tplv-dy-aweme-images:q75.webp")
+    assert second.video is not None
+    assert "synthetic-mixed-clip-2" in second.video.url
+
+    assert still.video is None
+    assert (still.width, still.height) == (1440, 2537)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda p: without(p, "aweme_detail.images[0].video"),
+        lambda p: without(p, "aweme_detail.images[0].video.cover"),
+        lambda p: nulled(p, "aweme_detail.images[0].video.cover.url_list"),
+    ],
+)
+def test_a_slide_with_no_picture_anywhere_still_raises(
+    change: Callable[[dict[str, Any]], dict[str, Any]],
+) -> None:
+    """The cover is a fallback for a clip, not a licence to drop a slide."""
+    with pytest.raises(UpstreamChanged) as excinfo:
+        parser.parse_content(change(fixture("video_mixed_album")), fetched_at=FETCHED_AT)
+    assert excinfo.value.path == "aweme_detail.images[0].url_list"
+
+
 @pytest.mark.parametrize(
     ("change", "path"),
     [

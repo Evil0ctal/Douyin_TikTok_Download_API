@@ -57,6 +57,8 @@ FIXTURE_NAMES: tuple[str, ...] = (
 DOUYIN_FIXTURE_NAMES: tuple[str, ...] = (
     *FIXTURE_NAMES,
     "video_live_photo",
+    # An album that mixes video clips with stills (#847).
+    "video_mixed_album",
     "trending_hot",
     # A broadcast's audience ranking, which only Douyin has measured.
     "live_ranking",
