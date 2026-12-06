@@ -251,14 +251,21 @@ services:
       # Repeated for the same YAML reason as the environment above: naming any
       # volume here replaces the anchor's list wholesale.
       - backup-data:/var/lib/dtk/backups
-      # Read-only, and the only component besides the downloader that sees the
-      # media at all. The console needs to hand a stored file to a browser, and
-      # the API is the only part of this system with authentication, scopes,
-      # rate limiting and an audit trail - so it serves the bytes and the
-      # downloader stays what its own header insists it must remain: a sink,
-      # never a relay. `:ro` because indexing and serving are both reads; a
-      # download is deleted through the downloader, which owns the writes.
+      # Read-only, and the only component that serves the media. The console
+      # needs to hand a stored file to a browser, and the API is the only part
+      # of this system with authentication, scopes, rate limiting and an audit
+      # trail - so it serves the bytes and the downloader stays what its own
+      # header insists it must remain: a sink, never a relay. `:ro` because
+      # indexing and serving are both reads; a download is deleted through the
+      # downloader, which owns the writes.
       - media-data:/var/lib/dtk/media:ro
+      # Read-only, and only so the disk guard can measure the volume the
+      # database lives on (src/dtk/ops/capacity.py). Postgres keeps its data
+      # directory at 0700 under its own uid, so this process can measure the
+      # mount and cannot list it. Before this the guard measured /var/lib/dtk,
+      # which is the image's own layer: Docker's storage, not the database
+      # (#834).
+      - postgres-data:/var/lib/dtk/postgres:ro
     ports:
       # Loopback by default. Serving the outside world is an explicit act, and
       # it is on the operator to put TLS in front of it.
@@ -299,6 +306,15 @@ services:
   worker:
     <<: *app
     command: ["worker"]
+    volumes:
+      # Repeated because naming any volume replaces the anchor's list.
+      - backup-data:/var/lib/dtk/backups
+      # Both read-only, and only for the disk guard's maintenance check, which
+      # runs here: without them it never saw the volumes the media and the
+      # database fill, and measured the image's own layer instead (#834). The
+      # worker serves no file and writes neither.
+      - media-data:/var/lib/dtk/media:ro
+      - postgres-data:/var/lib/dtk/postgres:ro
     networks:
       - data
       - edge

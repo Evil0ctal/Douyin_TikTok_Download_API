@@ -755,7 +755,9 @@ API 会打印一段横幅，里面是形如 `http://127.0.0.1:8000/setup?token=�
 
 数据卷：`backup-data` 以读写方式挂在 `/var/lib/dtk/backups`（它列出并提供 worker 写的归档），`media-data`
 以**只读**方式挂在 `/var/lib/dtk/media`。只读是刻意的：控制台需要把已存的文件递给浏览器，而 API 是这套系统
-里唯一有认证、权限范围、限流和审计记录的部分——所以由它来吐字节，downloader 保持只写不转发。
+里唯一有认证、权限范围、限流和审计记录的部分——所以由它来吐字节，downloader 保持只写不转发。`postgres-data`
+也以只读方式挂在 `/var/lib/dtk/postgres`，唯一的用途是让[容量护栏](./10-operations.md#容量护栏)测量数据库所在的
+卷。Postgres 的数据目录是 `0700`、属于它自己的 uid，所以 API 能测量这个挂载点，却列不出里面的文件。
 
 健康检查：`GET /readyz`，每 15s 一次，重试 5 次，启动宽限 40s。`browser-rpc` 刻意不进入就绪判断——铸造不在
 请求路径上，所以没有它的实例是降级，不是未就绪。
@@ -769,6 +771,10 @@ API 会打印一段横幅，里面是形如 `http://127.0.0.1:8000/setup?token=�
 
 它没有端口，所以健康检查是向 `DTK_REDIS_URL` 里的地址开一个 TCP 连接：连不上 Redis 的 worker 什么都干不了，
 而那正是值得检测的故障。
+
+数据卷：`backup-data` 以读写方式挂在 `/var/lib/dtk/backups`，备份归档写在这里；`media-data` 和 `postgres-data`
+以**只读**方式分别挂在 `/var/lib/dtk/media` 和 `/var/lib/dtk/postgres`。这两个只为容量护栏而挂，它的维护检查
+跑在 worker 里；worker 不提供任何文件，也不写这两个卷。
 
 `stop_grace_period` 是 45s，足够让一次进行中的上游请求完成并释放身份租约，而不是留着等 TTL 过期。请求做到
 一半被杀掉，浪费的是一个身份的配额。
@@ -1143,10 +1149,10 @@ docker compose -p dtk -f docker/compose.yml config
 
 | 卷 | 挂载点 | 谁在写 | 里面是什么 |
 |---|---|---|---|
-| `postgres-data` | `postgres` 的 `/home/postgres/pgdata/data` | postgres | 所有持久化数据：身份、代理、用户、API 密钥、任务、内容归档、请求日志、设置 |
+| `postgres-data` | `postgres` 的 `/home/postgres/pgdata/data`；`api` 和 `worker` 的 `/var/lib/dtk/postgres`（只读，供容量护栏测量） | postgres | 所有持久化数据：身份、代理、用户、API 密钥、任务、内容归档、请求日志、设置 |
 | `redis-data` | `redis` 的 `/data` | redis | AOF 与 RDB 快照：队列能挺过重启，缓存则不需要 |
 | `backup-data` | `api` 和 `worker` 的 `/var/lib/dtk/backups` | worker 写，api 读 | 备份归档。之所以共享，是因为 worker 写、API 列出并提供下载 |
-| `media-data` | `downloader`（读写）、`api` 和 `transcriber`（只读）的 `/var/lib/dtk/media` | downloader | 下载的媒体，按 `<platform>/<author>/<content id>/` 布局，旁边有 `meta.json` |
+| `media-data` | `downloader`（读写）、`api`、`worker` 和 `transcriber`（只读）的 `/var/lib/dtk/media` | downloader | 下载的媒体，按 `<platform>/<author>/<content id>/` 布局，旁边有 `meta.json` |
 
 `backup-data` 和 `media-data` 之所以存在，是因为应用容器的根文件系统是只读的——它们唯一另外可写的地方是
 `/tmp` 上一个 64 MB 的 tmpfs。备份目录在镜像里就创建好并归属运行用户，因为 Docker 会用镜像在挂载点上的内容

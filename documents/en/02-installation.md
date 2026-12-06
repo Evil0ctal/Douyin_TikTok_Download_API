@@ -895,7 +895,10 @@ Volumes: `backup-data` read-write at `/var/lib/dtk/backups` (it lists and serves
 worker writes) and `media-data` **read-only** at `/var/lib/dtk/media`. The read-only mount is
 deliberate: the console has to be able to hand a stored file to a browser, and the API is the only
 component with authentication, scopes, rate limiting and an audit trail — so it serves the bytes,
-while the downloader stays a sink and never a relay.
+while the downloader stays a sink and never a relay. `postgres-data` is mounted read-only at
+`/var/lib/dtk/postgres` too, only so the [disk guard](./10-operations.md#the-capacity-guard) can
+measure the volume the database lives on. Postgres keeps its data directory at `0700` under its own
+uid, so the API can measure that mount and cannot list it.
 
 Healthcheck: `GET /readyz` every 15s, 5 retries, 40s start period. `browser-rpc` is deliberately not
 part of readiness — minting is off the request path, so an instance without it is degraded, not
@@ -912,6 +915,11 @@ number — extra slots simply wait on the scheduler.
 
 It has no port, so its healthcheck opens a TCP connection to the address in `DTK_REDIS_URL`: a
 worker that cannot reach Redis does no work at all, and that is the failure worth detecting.
+
+Volumes: `backup-data` read-write at `/var/lib/dtk/backups`, where it writes backup archives, and
+`media-data` and `postgres-data` **read-only** at `/var/lib/dtk/media` and `/var/lib/dtk/postgres`.
+Those two are there only for the disk guard, whose maintenance check runs here; the worker serves no
+file and writes neither.
 
 `stop_grace_period` is 45s, long enough for an in-flight upstream request to finish and release its
 identity lease rather than leaving it to expire by TTL. Killing a worker mid-request wastes an
@@ -1327,10 +1335,10 @@ install cannot write into your checkout.
 
 | Volume | Mounted at | Written by | What lives in it |
 |---|---|---|---|
-| `postgres-data` | `/home/postgres/pgdata/data` on `postgres` | postgres | Everything durable: identities, proxies, users, API keys, tasks, the content archive, request logs, settings |
+| `postgres-data` | `/home/postgres/pgdata/data` on `postgres`; `/var/lib/dtk/postgres` on `api` and `worker` (ro, for the disk guard) | postgres | Everything durable: identities, proxies, users, API keys, tasks, the content archive, request logs, settings |
 | `redis-data` | `/data` on `redis` | redis | The append-only file and RDB snapshots: the queue survives a restart, the cache does not need to |
 | `backup-data` | `/var/lib/dtk/backups` on `api` and `worker` | worker (api reads) | Backup archives. Shared because the worker writes them and the API lists and serves them |
-| `media-data` | `/var/lib/dtk/media` on `downloader` (rw), `api` and `transcriber` (ro) | downloader | Downloaded media, laid out as `<platform>/<author>/<content id>/` with a `meta.json` |
+| `media-data` | `/var/lib/dtk/media` on `downloader` (rw), `api`, `worker` and `transcriber` (ro) | downloader | Downloaded media, laid out as `<platform>/<author>/<content id>/` with a `meta.json` |
 
 `backup-data` and `media-data` exist because the application containers run with a read-only root
 filesystem — the only other writable path they have is a 64 MB tmpfs on `/tmp`. The backup directory

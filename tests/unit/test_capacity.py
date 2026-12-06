@@ -86,6 +86,67 @@ def test_one_filesystem_mounted_twice_is_counted_once() -> None:
     assert len(capacity.measure(("/", "/"))) == 1
 
 
+def test_the_default_paths_are_the_places_dtk_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#834: the guard measured /var/lib/dtk, which nothing was mounted at.
+
+    In a container that is the image's own layer - Docker's storage, shared
+    with every other image on the host - so it warned about a disk holding
+    none of dtk's data, while the real volumes went unmeasured.
+    """
+    monkeypatch.setenv("DTK_BACKUP_DIR", "/srv/elsewhere/backups")
+
+    assert capacity.default_paths() == (
+        "/var/lib/dtk/postgres",
+        "/var/lib/dtk/media",
+        "/srv/elsewhere/backups",
+    )
+
+
+def test_evaluate_measures_the_default_paths(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[str, ...]] = []
+
+    def fake(paths: tuple[str, ...] = ()) -> tuple[capacity.VolumeUsage, ...]:
+        seen.append(paths)
+        return ()
+
+    monkeypatch.setenv("DTK_BACKUP_DIR", "/srv/elsewhere/backups")
+    monkeypatch.setattr(capacity, "measure", fake)
+    capacity.evaluate(warn_percent=80, hard_stop_percent=92)
+
+    assert seen == [capacity.default_paths()]
+
+
+def _service_volumes(compose: dict, name: str) -> dict[str, tuple[str, bool]]:
+    mounts: dict[str, tuple[str, bool]] = {}
+    for entry in compose["services"][name].get("volumes") or []:
+        source, target, *mode = entry.split(":")
+        mounts[target] = (source, mode == ["ro"])
+    return mounts
+
+
+@pytest.mark.parametrize("service", ["api", "worker"])
+def test_compose_mounts_every_measured_volume_where_the_guard_looks(service: str) -> None:
+    """The guard and the compose file have to agree, or it measures nothing.
+
+    The database volume and the media volume are read-only: these services only
+    measure them. Postgres owns the one and the downloader the other.
+    """
+    from pathlib import Path
+
+    import yaml
+
+    source = Path(__file__).parents[2] / "docker" / "compose.yml"
+    compose = yaml.safe_load(source.read_text(encoding="utf-8"))
+    mounts = _service_volumes(compose, service)
+    database = _service_volumes(compose, "postgres")
+
+    assert mounts[capacity.DB_PATH] == ("postgres-data", True)
+    assert database["/home/postgres/pgdata/data"][0] == "postgres-data"
+    assert mounts[capacity.MEDIA_PATH] == ("media-data", True)
+    environment = compose["services"][service]["environment"]
+    assert mounts[environment["DTK_BACKUP_DIR"]] == ("backup-data", False)
+
+
 def test_a_percentage_outside_the_range_is_refused() -> None:
     """0 would pause a fresh instance; 150 would silently never fire."""
     from dtk.core.config import RUNTIME_SETTINGS

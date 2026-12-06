@@ -353,7 +353,7 @@ Requires the `downloader` profile and `DTK_DOWNLOADER_URL`. Both ceilings are co
 
 ### `capacity` — the disk guard (2)
 
-Measured with `shutil.disk_usage` on the database and media paths, so it accounts for WAL, indexes, other containers and anything else sharing the volume. Nothing here deletes anything.
+Measured with `shutil.disk_usage` on the database, media and backup volumes, so it accounts for WAL, indexes, other containers and anything else sharing the volume. Nothing here deletes anything. [The capacity guard](./10-operations.md#the-capacity-guard) lists the paths.
 
 | Key | Default | What it does | When you would change it |
 | --- | --- | --- | --- |

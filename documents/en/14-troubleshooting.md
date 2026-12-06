@@ -956,7 +956,7 @@ By design for the downloader: it is a sink, never a relay. The API mounts the me
 
 **Symptom.** Background collection stopped on its own. New downloads answer `QUEUE_FULL`. A `CAPACITY_WARNING` or `CAPACITY_PAUSED` alert fired.
 
-**What it means.** The capacity guard measures free space with `shutil.disk_usage` on the database and media paths — the only number that accounts for WAL, indexes, chunk overhead, other containers and whatever else shares the volume, none of which a sum over table sizes can see. It reads the *fullest* volume, not the average: the disk that fills first is the one that breaks things, and averaging it against an empty second volume is how a guard reports healthy while Postgres is failing to write.
+**What it means.** The capacity guard measures free space with `shutil.disk_usage` on the database, media and backup volumes — the only number that accounts for WAL, indexes, chunk overhead, other containers and whatever else shares the volume, none of which a sum over table sizes can see. It reads the *fullest* volume, not the average: the disk that fills first is the one that breaks things, and averaging it against an empty second volume is how a guard reports healthy while Postgres is failing to write.
 
 | State | Threshold | Behaviour |
 |---|---|---|

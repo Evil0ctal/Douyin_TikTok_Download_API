@@ -15,9 +15,9 @@ free space would be worse than either: the archive exists precisely to outlive
 the platform.
 
 What "full" means is measured on the filesystem, not inferred from row counts.
-``shutil.disk_usage`` on the database and media paths is the only number that
-accounts for WAL, indexes, chunk overhead, other containers and whatever else
-shares the volume - none of which a SUM over table sizes can see.
+``shutil.disk_usage`` on the database, media and backup volumes is the only
+number that accounts for WAL, indexes, chunk overhead, other containers and
+whatever else shares the volume - none of which a SUM over table sizes can see.
 """
 
 from __future__ import annotations
@@ -32,12 +32,30 @@ from dtk.core.logging import get_logger
 
 log = get_logger(__name__)
 
-#: Where to measure. Both are the container's own view: the database volume as
-#: the API and worker see it, and the media volume the downloader writes to.
-#: A path that does not exist is skipped rather than treated as full - an
-#: instance without the downloader has no media volume, and that is not a fault.
-DB_PATH: Final = "/var/lib/dtk"
+#: Where to measure, as the API and worker see it: Postgres's own data volume,
+#: mounted read-only into both for this and nothing else, and the media volume
+#: the downloader writes to. A path that does not exist is skipped rather than
+#: treated as full - an instance without the downloader has no media volume,
+#: and a compose file of the operator's own may not mount the database.
+#:
+#: The database path used to be ``/var/lib/dtk``, which nothing is mounted at
+#: (#834). In a container that is the image's own layer, so the guard measured
+#: Docker's storage - shared with every other image on the host - and warned,
+#: and could have paused downloads, over a disk holding none of dtk's data.
+DB_PATH: Final = "/var/lib/dtk/postgres"
 MEDIA_PATH: Final = "/var/lib/dtk/media"
+
+
+def default_paths() -> tuple[str, ...]:
+    """Every volume this instance writes to: the database, media and backups.
+
+    The backup directory is read per call, from DTK_BACKUP_DIR, for the reason
+    :func:`dtk.ops.backup.default_backup_dir` gives. An install without Docker
+    has only that one, and it is on the disk that install writes to.
+    """
+    from dtk.ops.backup import default_backup_dir
+
+    return (DB_PATH, MEDIA_PATH, str(default_backup_dir()))
 
 
 class CapacityState(StrEnum):
@@ -101,7 +119,7 @@ class CapacityReport:
         }
 
 
-def measure(paths: tuple[str, ...] = (DB_PATH, MEDIA_PATH)) -> tuple[VolumeUsage, ...]:
+def measure(paths: tuple[str, ...] | None = None) -> tuple[VolumeUsage, ...]:
     """Free space per volume, skipping paths this deployment does not have.
 
     Two paths on the same filesystem report the same numbers, which is correct:
@@ -109,7 +127,7 @@ def measure(paths: tuple[str, ...] = (DB_PATH, MEDIA_PATH)) -> tuple[VolumeUsage
     guard passes while the disk fills.
     """
     seen: dict[tuple[int, int], VolumeUsage] = {}
-    for raw in paths:
+    for raw in default_paths() if paths is None else paths:
         path = Path(raw)
         if not path.exists():
             continue
@@ -133,7 +151,7 @@ def evaluate(
     *,
     warn_percent: float,
     hard_stop_percent: float,
-    paths: tuple[str, ...] = (DB_PATH, MEDIA_PATH),
+    paths: tuple[str, ...] | None = None,
 ) -> CapacityReport:
     """Decide the state from the fullest volume this instance can see.
 
@@ -141,7 +159,7 @@ def evaluate(
     breaks things, and averaging it against an empty second volume is how a
     guard reports healthy while Postgres is failing to write.
     """
-    volumes = measure(paths)
+    volumes = measure(default_paths() if paths is None else paths)
     if not volumes:
         # Nothing measurable - a test environment, or a path layout this
         # deployment does not use. Not an emergency, and not a licence to claim
@@ -170,6 +188,7 @@ __all__ = [
     "CapacityReport",
     "CapacityState",
     "VolumeUsage",
+    "default_paths",
     "evaluate",
     "measure",
 ]

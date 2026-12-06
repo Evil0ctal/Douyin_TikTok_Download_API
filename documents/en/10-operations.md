@@ -352,7 +352,9 @@ The guard is not retention: nothing here deletes anything. It measures the files
 
 Both are percentages between 1 and 99, checked on write — 0 would pause an instance the moment it starts and 150 would mean the guard never fires.
 
-Usage is measured with `disk_usage` on `/var/lib/dtk` (the database volume) and `/var/lib/dtk/media` (the media volume) as the containers see them, deduplicated by device so one filesystem mounted twice is not counted twice. The *fullest* volume decides, not the average: the disk that fills first is the one that breaks things. A path that does not exist is skipped — an instance without the downloader profile has no media volume, and that is not a fault.
+Usage is measured with `disk_usage` on three paths as the `api` and `worker` containers see them: `/var/lib/dtk/postgres` (the database volume, mounted read-only into both for this alone), `/var/lib/dtk/media` (the media volume) and `DTK_BACKUP_DIR` (the backup volume). Results are deduplicated by device, so one filesystem mounted twice is not counted twice. The *fullest* volume decides, not the average: the disk that fills first is the one that breaks things. A path that does not exist is skipped — an instance without the downloader profile has no media volume, and that is not a fault.
+
+If you replaced the named volumes with bind mounts in a compose file of your own, mount the database directory and the media directory read-only at those two paths in `api` and `worker` as `docker/compose.yml` does. A path that is not mounted is skipped rather than measured, so the guard cannot see that disk. An install without Docker has only `DTK_BACKUP_DIR`, which sits on the disk the install writes to.
 
 Interactive API reads are never paused. Turning a full disk into "my API is down" would be a worse outage than the one being prevented, and deleting an archive to free space would be worse than either.
 
