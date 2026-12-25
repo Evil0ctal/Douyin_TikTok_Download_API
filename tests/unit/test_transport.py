@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
@@ -29,6 +30,7 @@ from dtk.transport.base import (
     mask_proxy_url,
 )
 from dtk.transport.classify import (
+    DEFAULT_RULES,
     Classification,
     ClassificationRule,
     Classifier,
@@ -470,6 +472,12 @@ def json_response(payload: Any, status: int = 200) -> RawResponse:
 
 
 class TestClassifier:
+    @pytest.mark.parametrize("rule", DEFAULT_RULES, ids=lambda rule: rule.name)
+    def test_a_rule_name_is_a_plain_identifier(self, rule: ClassificationRule) -> None:
+        """A risk-control rule's name goes out in the public error details, so
+        what it matched on belongs in `detail`, never in the name."""
+        assert re.fullmatch(r"[a-z]+\.[a-z_]+", rule.name)
+
     def test_normal_payload_is_ok(self) -> None:
         response = json_response({"status_code": 0, "aweme_detail": {"aweme_id": "7"}})
         assert classify(response) is Outcome.OK

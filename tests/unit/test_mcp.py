@@ -1162,6 +1162,35 @@ class TestErrorProse:
         assert "guest_fallback" not in answer
         assert "note" not in answer
 
+    @pytest.mark.parametrize("rule", ["signature.rejected", "http.risk_status", None])
+    async def test_a_refusal_names_the_rule_behind_it(self, rule):
+        """Prose is all an agent gets, so a rule left in `details` never
+        reaches it - and without one it blames the proxy for our signer."""
+        details = {"endpoint": "tiktok.author_posts"}
+        if rule:
+            details["classification_rule"] = rule
+        failure = TaskOutcome(
+            TASK_ID,
+            TaskState.FAILED,
+            None,
+            {
+                "code": "UPSTREAM_RISK_CONTROL",
+                "message": "the platform returned a risk-control response",
+                "retry_after": 60,
+                "details": details,
+            },
+        )
+        tools = ToolSet(make_context(FakeTasks(lookup=failure)))
+        with pytest.raises(ToolError) as caught:
+            await tools.get_task_result(TASK_ID)
+        message = str(caught.value)
+        assert "The platform returned a risk-control response." in message
+        assert "back off for about 60 seconds" in message
+        if rule:
+            assert f"classification rule {rule}" in message
+        else:
+            assert "rule" not in message
+
     async def test_a_parser_break_is_not_reported_as_risk_control(self):
         failure = TaskOutcome(
             TASK_ID,

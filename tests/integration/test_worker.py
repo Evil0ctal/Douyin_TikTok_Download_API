@@ -270,12 +270,16 @@ async def test_a_queued_task_runs_and_is_stored_as_done(db_engine, redis_client)
 
 async def test_a_failing_task_is_stored_as_failed_with_a_serialized_error(db_engine, redis_client):
     task_id = await _submit()
-    worker = make_worker(StubFetch(error=UpstreamRiskControl("blocked", retry_after=60)))
+    details = {"endpoint": "douyin.content_detail", "classification_rule": "signature.refused"}
+    worker = make_worker(
+        StubFetch(error=UpstreamRiskControl("blocked", retry_after=60, details=details))
+    )
 
     try:
         row = await _run_until_state(worker, task_id, TaskState.FAILED)
         assert row.error["code"] == ErrorCode.UPSTREAM_RISK_CONTROL.value
         assert row.error["retry_after"] == 60
+        assert row.error["details"] == details
         assert row.result is None
     finally:
         await _drop_task(task_id)

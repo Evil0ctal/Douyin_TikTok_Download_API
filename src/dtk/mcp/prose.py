@@ -89,6 +89,18 @@ def _retry_sentence(code: ErrorCode, retry_after: int | None) -> str:
     return "This is retryable: back off briefly, then try again."
 
 
+def _rule_sentence(code: ErrorCode, details: dict[str, Any]) -> str:
+    """Which classification rule a refusal matched, when the failure says.
+
+    Prose is all an agent receives, so a name left in ``details`` never reaches
+    it. Worded as dtk's own reading: the rule is not a confirmed cause.
+    """
+    rule = details.get("classification_rule")
+    if code is not ErrorCode.UPSTREAM_RISK_CONTROL or not isinstance(rule, str) or not rule:
+        return ""
+    return f"It matched dtk's classification rule {rule}."
+
+
 def describe_health(health: EndpointHealth | None, *, now: datetime | None = None) -> str:
     """One sentence about an endpoint's circuit state and its last success."""
     if health is None:
@@ -133,7 +145,7 @@ def describe(
     if retry_after is not None:
         args["retry_after"] = retry_after
 
-    parts = [_sentence(message) or render(code, TOOL_LANGUAGE, **args)]
+    parts = [_sentence(message) or render(code, TOOL_LANGUAGE, **args), _rule_sentence(code, args)]
     if endpoint and health is None:
         parts.append(f"This was the {endpoint} endpoint.")
     parts.append(describe_health(health, now=now))

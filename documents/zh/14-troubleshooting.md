@@ -433,6 +433,7 @@ docker compose -p dtk -f docker/compose.yml exec api dtk identity list
 | `payload.withheld` | 200，信封完整，载荷字段存在但为空 | 信封还在，内容被扣下了 |
 | `payload.bare_envelope` | 200，body 只有一个状态字段，别的什么都没有 | 一种系统性拒绝，过去会被当成解析成功 |
 | `envelope.risk_code` | body 级状态码 `10000` | TikTok 的验证信封 |
+| `platform.risk_marker` | 200，上面的规则都没命中，但 JSON 里带着验证块，或者载荷被掏空 | 拒绝写在平台自称成功的 body 里 |
 
 **按原因对症下药。**
 
@@ -658,7 +659,7 @@ docker compose -p dtk -f docker/compose.yml exec api dtk fetch --raw \
 
 **哪些*不会*触发它。** 被删的作品、私密主页、没人拥有的作者 id、HTTP 400/404/410/451、已经测量过自身沉默含义的接口（抖音的 `author_likes` 对私密点赞列表返回零字节），以及平台用 `filter_detail` **解释过**的空载荷。这些都是业务错误，不让身份付任何代价。
 
-**修复。** 先读日志页 `error_code` 列里的规则名，然后：
+**修复。** 先读规则名——错误本身的 `details.classification_rule`，或者日志页的 `error_code` 列——然后：
 
 - 签名类规则 → [签名错误](#签名错误与签名自检)。在身份上怎么折腾都修不好。
 - 单个身份上出现真实验证标记 → 让它冷却，它会自己回来。同一个身份反复如此 → 退休它。

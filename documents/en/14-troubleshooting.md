@@ -434,6 +434,7 @@ A business error — a deleted post, a private profile — changes nothing about
 | `payload.withheld` | 200, intact envelope, the payload key present and empty | The envelope survived, the content was withheld |
 | `payload.bare_envelope` | 200 whose body is a status field and nothing else | A systematic refusal that used to look like a successful parse |
 | `envelope.risk_code` | Body-level status `10000` | TikTok's verification envelope |
+| `platform.risk_marker` | A 200 no rule above matched, with a verification block or an emptied payload in the JSON | The refusal is inside a body the platform calls a success |
 
 **Fix, by cause.**
 
@@ -659,7 +660,7 @@ docker compose -p dtk -f docker/compose.yml exec api dtk fetch --raw \
 
 **What does *not* trigger it.** A deleted post, a private profile, an author id nobody has, an HTTP 400/404/410/451, an endpoint that has measured its own silence (Douyin's `author_likes` answers a private likes list with zero bytes), and an empty payload the platform *explained* with a `filter_detail`. All of those are business errors and cost the identity nothing.
 
-**Fix.** Read the rule in the Logs page's `error_code` column first, then:
+**Fix.** Read the rule first - `details.classification_rule` in the error itself, or the Logs page's `error_code` column - then:
 
 - Signature rules → [Signature errors](#signature-errors-and-the-signing-self-check). Nothing about the identities will fix it.
 - Real challenge markers on one identity → let it cool; it returns on its own. Repeatedly, on one identity → retire it.

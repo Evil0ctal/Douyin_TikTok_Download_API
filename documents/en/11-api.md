@@ -390,7 +390,7 @@ Every failure is the same envelope with `success: false`. Branch on `error.code`
 | `SETUP_TOKEN_INVALID` | 403 | no | The first-run token is wrong or spent |
 | `NOT_CONFIGURED` | 501 | no | This deployment never had that optional component |
 | `INTERNAL` | 500 | **yes** | Unexpected; quote `X-Request-ID` in a bug report. `details.cause: downloader_refused` is the media sidecar answering and refusing, in its own words in `details.refusal`; see [Troubleshooting](./14-troubleshooting.md#the-downloader-refused-a-request) |
-| `UPSTREAM_RISK_CONTROL` | 502 | **yes** | The platform flagged the request; the identity is cooling down |
+| `UPSTREAM_RISK_CONTROL` | 502 | **yes** | The platform flagged the request; the identity is cooling down. `details.classification_rule` names the rule the response matched - see [below](#classification_rule) |
 | `UPSTREAM_CHANGED` | 502 | no | The platform's response no longer matches the parser; `details.path` names the field. Report it |
 | `SIGNING_FAILED` | 502 | **yes** | Signing failed; the algorithm may be out of date. `details.cause: user_agent_mismatch` says otherwise: the identity's User-Agent is not browser-rpc's, and it could not be signed natively - a retry succeeds only if it is served by another identity; see [Troubleshooting](./14-troubleshooting.md#browser-rpc-refusals-in-the-api-and-worker-logs) |
 | `UPSTREAM_UNREACHABLE` | 502 | **yes** | Every attempt failed on the network before the platform answered; `details.proxied` says whether the last one went through a proxy. Usually this host's egress, not the platform |
@@ -410,6 +410,22 @@ Codes that clear on their own carry `retry_after` (seconds) inside `error`, **an
 ### `retryable`
 
 The `retryable` boolean appears on a **task's stored error** (`GET /api/v1/tasks/{task_id}` → `data.error.retryable`) and in the OpenAPI error schema. A top-level envelope error carries the code, and the table above is what that code means. A client that branches on the code needs nothing else; an agent reading a task result gets the flag spelled out so it does not have to carry the table.
+
+### `classification_rule`
+
+An `UPSTREAM_RISK_CONTROL` error says which of dtk's classification rules the response matched, both in the envelope and in a task's stored error:
+
+```json
+{
+  "code": "UPSTREAM_RISK_CONTROL",
+  "details": {
+    "endpoint": "tiktok.author_posts",
+    "classification_rule": "signature.rejected"
+  }
+}
+```
+
+It is the same name the Logs page shows, for a caller that cannot read the log. `signature.refused` and `signature.rejected` mean the platform did not accept how the request was signed, so they are no reason to flag the proxy as faulty; every rule is listed in [Troubleshooting](./14-troubleshooting.md#identities-go-cooling-immediately). It is how dtk read the response, not a confirmed cause on the platform's side. The field is left out when no rule is known, and new rules can appear, so treat a name you do not recognise like a missing one.
 
 ### The codes a client must handle
 

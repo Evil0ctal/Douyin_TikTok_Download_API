@@ -389,7 +389,7 @@ curl -sS "$DTK_BASE_URL/api/v1/parse?lang=zh" -X POST \
 | `SETUP_TOKEN_INVALID` | 403 | 否 | 首次初始化令牌错误或已用掉 |
 | `NOT_CONFIGURED` | 501 | 否 | 本部署从来就没有这个可选组件 |
 | `INTERNAL` | 500 | **是** | 意料之外；报 bug 时请附上 `X-Request-ID`。带 `details.cause: downloader_refused` 时，是媒体边车应答了但拒绝了请求，原话在 `details.refusal` 里；见[故障排查](./14-troubleshooting.md#下载器拒绝了请求) |
-| `UPSTREAM_RISK_CONTROL` | 502 | **是** | 平台判定该请求为自动化流量，相关身份进入冷却 |
+| `UPSTREAM_RISK_CONTROL` | 502 | **是** | 平台判定该请求为自动化流量，相关身份进入冷却。`details.classification_rule` 是这个响应命中的规则名，见[下文](#classification_rule) |
 | `UPSTREAM_CHANGED` | 502 | 否 | 平台响应结构与解析器不再匹配，`details.path` 指出字段。请反馈 |
 | `SIGNING_FAILED` | 502 | **是** | 签名失败，算法可能已失效。带 `details.cause: user_agent_mismatch` 时则不是：这个身份的 User-Agent 不是 browser-rpc 的，又没法原生签名——重试只有换到别的身份上才会成功；见[故障排查](./14-troubleshooting.md#api-和-worker-日志里的-browser-rpc-拒绝) |
 | `UPSTREAM_UNREACHABLE` | 502 | **是** | 每次尝试都在平台应答之前就在网络层失败了；`details.proxied` 说明最后一次有没有走代理。多半是这台机器的出网问题，不是平台 |
@@ -409,6 +409,22 @@ curl -sS "$DTK_BASE_URL/api/v1/parse?lang=zh" -X POST \
 ### `retryable`
 
 `retryable` 布尔值出现在**任务存下来的错误**里（`GET /api/v1/tasks/{task_id}` → `data.error.retryable`），以及 OpenAPI 的错误 schema 里。顶层信封的错误只带 code，而上面那张表就是这个 code 的含义。按 code 分支的客户端不需要别的；而读任务结果的 agent 能直接拿到这个标志，不必自己背表。
+
+### `classification_rule`
+
+`UPSTREAM_RISK_CONTROL` 错误会说明这个响应命中了 dtk 的哪一条判定规则，信封里和任务存下来的错误里都有：
+
+```json
+{
+  "code": "UPSTREAM_RISK_CONTROL",
+  "details": {
+    "endpoint": "tiktok.author_posts",
+    "classification_rule": "signature.rejected"
+  }
+}
+```
+
+它和「日志」页显示的是同一个名字，给读不到日志的调用方用。`signature.refused` 和 `signature.rejected` 的意思是平台不接受这个请求的签名，不能据此把代理标成有问题；全部规则见[故障排查](./14-troubleshooting.md#身份刚用就进入冷却)。它是 dtk 对响应的判读，不是平台侧已确认的原因。没有已知规则时不带这个字段；以后也可能出现新规则，遇到不认识的名字，按没有这个字段处理即可。
 
 ### 客户端必须处理的错误码
 

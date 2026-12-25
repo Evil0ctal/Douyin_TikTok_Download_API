@@ -289,7 +289,7 @@ again. (error code ENDPOINT_CIRCUIT_OPEN)
 | `ENDPOINT_CIRCUIT_OPEN` | 该 endpoint 的熔断器已跳闸 | 能，等消息里说的时长 |
 | `IDENTITY_POOL_EXHAUSTED` | 当前没有可用身份 | 能——池子会自己补 |
 | `IDENTITY_LOGIN_REQUIRED` | 抖音作者作品列表的后续页，而没有登录身份来处理 | 不能——要运维导入登录态 Cookie。第一页仍然可用 |
-| `UPSTREAM_RISK_CONTROL` | 平台对这次请求做了风控 | 能，退避后再试 |
+| `UPSTREAM_RISK_CONTROL` | 平台对这次请求做了风控。已知命中了哪条判定规则时，消息里会写出规则名 | 能，退避后再试 |
 | `UPSTREAM_UNREACHABLE` | 平台根本没应答：每次尝试都在网络层失败，多半是这台实例的出网问题 | 能，但如果反复出现，要的是运维配代理，而不是继续重试 |
 | `RATE_LIMITED` | 触到了这个 Key 自己的限额 | 能，等消息里说的时长 |
 | `TASK_NOT_FOUND` | task id 不存在，或结果已过保留期 | 看消息——过保留期的那种会直接说明等待没有用 |

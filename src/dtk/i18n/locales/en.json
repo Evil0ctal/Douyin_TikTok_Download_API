@@ -861,7 +861,7 @@
       },
       "DtkError": {
         "code": "Stable machine-readable identifier. Never translated.",
-        "details": "What the error was about, keyed by name - the field that failed, the endpoint that refused, the id that was not found. Shape varies by code; never contains a credential.",
+        "details": "What the error was about, keyed by name - the field that failed, the endpoint that refused, the id that was not found. On UPSTREAM_RISK_CONTROL, `classification_rule` names the rule the response matched, when one is known. Shape varies by code; never contains a credential.",
         "message": "Human sentence, rendered in the caller's language.",
         "retry_after": "Seconds to wait, when the error is one that clears.",
         "retryable": "Whether sending the same request again could succeed. False for anything about the request itself, so an agent reading this does not retry a URL that will never work."

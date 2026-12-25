@@ -309,6 +309,50 @@ class TestPipelineOutcomes:
         assert rows(session)[0].outcome == Outcome.RISK_CONTROL.value
         assert rows(session)[0].error_code == "http.risk_status"
 
+    @pytest.mark.parametrize(
+        ("answer", "rule"),
+        [
+            pytest.param(
+                replace(response(200, {}), headers={"tt_orcas_res": "1"}),
+                "signature.rejected",
+                id="the-signer",
+            ),
+            pytest.param(response(403, {}), "http.risk_status", id="the-status"),
+            pytest.param(
+                response(200, {"status_code": 0, "verify_center_decision_conf": "SECRET"}),
+                "platform.risk_marker",
+                id="the-platform-s-own-marker",
+            ),
+        ],
+    )
+    async def test_a_refusal_names_the_rule_and_none_of_the_evidence(self, answer, rule):
+        """A caller without the log cannot tell our signer from a burnt exit
+        by the code alone (#856). Compared whole, so nothing the rule matched
+        on can join it here unnoticed."""
+        session = FakeSession()
+
+        with pytest.raises(UpstreamRiskControl) as excinfo:
+            await run_fetch(service(answer), session)
+
+        assert excinfo.value.details == {"endpoint": ENDPOINT, "classification_rule": rule}
+        assert rows(session)[0].error_code == rule
+
+    async def test_a_refusal_without_a_rule_says_nothing_about_one(self, monkeypatch):
+        """Absent rather than null: a client checks for the key."""
+
+        async def refused(*_: Any, **__: Any) -> fetch_module._Attempt:
+            lease = Lease(
+                identity_id=IDENTITY_ID, endpoint=ENDPOINT, lease_id="lease-1", tokens_left=3
+            )
+            return fetch_module._Attempt(lease=lease, outcome=Outcome.RISK_CONTROL)
+
+        monkeypatch.setattr(FetchService, "_call_once", refused)
+
+        with pytest.raises(UpstreamRiskControl) as excinfo:
+            await run_fetch(service(), FakeSession())
+
+        assert excinfo.value.details == {"endpoint": ENDPOINT}
+
     async def test_a_missing_video_still_leaves_the_identity_alone(self):
         pool = FakePool(identity())
         svc = service(response(404, {}), pool=pool)

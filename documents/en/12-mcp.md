@@ -292,7 +292,7 @@ The retryability sentence is generated from the same table the REST layer uses, 
 | `ENDPOINT_CIRCUIT_OPEN` | The breaker tripped on this endpoint | Yes, after the stated delay |
 | `IDENTITY_POOL_EXHAUSTED` | No usable identity right now | Yes — the pool refills itself |
 | `IDENTITY_LOGIN_REQUIRED` | A later page of a Douyin author's posts, and no logged-in identity to serve it | No — an operator has to import a logged-in cookie. The first page still works |
-| `UPSTREAM_RISK_CONTROL` | The platform pushed back on this request | Yes, after a backoff |
+| `UPSTREAM_RISK_CONTROL` | The platform pushed back on this request. The message names the classification rule it matched, when one is known | Yes, after a backoff |
 | `UPSTREAM_UNREACHABLE` | The platform never answered: every attempt failed on the network, usually this instance's egress | Yes, but if it keeps happening the operator needs a proxy, not more retries |
 | `RATE_LIMITED` | The key's own limit | Yes, after the stated delay |
 | `TASK_NOT_FOUND` | Unknown task id, or a result past retention | See the message — a past-retention result says plainly that waiting will not help |

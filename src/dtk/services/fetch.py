@@ -810,7 +810,13 @@ class FetchService:
                 raise UpstreamRiskControl(
                     "the platform returned a risk-control response",
                     retry_after=self._cooldown_base,
-                    details={"endpoint": endpoint},
+                    # The rule's name only. Without it a caller who cannot read
+                    # the log took a refused signature for a bad proxy (#856);
+                    # what it matched on stays out, details being public.
+                    details={
+                        "endpoint": endpoint,
+                        **({"classification_rule": call.rule} if call.rule else {}),
+                    },
                 )
 
             if call.outcome is Outcome.BUSINESS_ERROR and call.rule == LOGIN_REQUIRED_RULE:
