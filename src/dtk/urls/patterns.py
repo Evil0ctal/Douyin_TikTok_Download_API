@@ -522,7 +522,9 @@ TIKTOK_ROUTES: tuple[Route, ...] = (
         decode=frozenset({"id"}),
     ),
     Route(
-        re.compile(r"^/search\b[^?#]*(?:[?&]q=(?P<id>[^&#]+))"),
+        # `q` may come after other parameters (`?lang=en&q=cats`), so the
+        # match may skip earlier `key=value&` pairs to reach it.
+        re.compile(r"^/search\b[^?#]*\?(?:[^#]*?&)?q=(?P<id>[^&#]+)"),
         ResourceKind.SEARCH,
         "https://www.tiktok.com/search?q={id}",
         decode=frozenset({"id"}),
