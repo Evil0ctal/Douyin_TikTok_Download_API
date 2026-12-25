@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, Final
 
@@ -295,27 +296,41 @@ async def platform_exits(
     request is not known until the link says what it points at, and a lease taken
     here would spend a real request's quota, cool a real identity when the
     shortener is slow, and add the scheduler's wait to every short-link parse. A
-    pinned identity is known, and the request can leave from nowhere else.
+    pinned identity is known, and the request can leave from nowhere else, even
+    through a proxy marked unhealthy.
 
-    Drawn from the identities rotation could use now, falling back to the rest:
-    an account kept for the requests that name it must not have its address tied
-    to everybody else's links. ``pool.<platform>.direct_egress`` is not read - it
-    decides where identities are minted, and an unbound one sends its requests
-    from this host whatever it says.
+    Drawn from the identities rotation could use now, falling back to those
+    limited to some endpoints or resting, but not to a reserved one: an account
+    kept for the requests that name it must not have its address tied to everybody
+    else's links. ``pool.<platform>.direct_egress`` is not read - it decides where
+    identities are minted, and an unbound one sends its requests from this host
+    whatever it says.
 
-    A platform with no identity yet gets any healthy proxy, and the host's address
+    A platform with no identities, or only reserved ones, gets any healthy proxy -
+    a reserved identity's only when no other is healthy - and the host's address
     only on a deployment with no proxies at all. Empty means every exit is a proxy
     that is down: neither the host nor some other proxy may stand in, since the
     platform has not been shown either.
     """
-    exits = await IdentityRepository(session).list_exits(platform)
-    exits = [e for e in exits if str(e.identity_id) == identity_id] or exits
-    exits = [e for e in exits if e.in_rotation] or exits
+    try:
+        pin = uuid.UUID(identity_id) if identity_id else None
+    except ValueError:
+        raise InvalidParam(f"not an identity id: {identity_id}") from None
+    identities = await IdentityRepository(session).list_exits(platform)
+    pinned = [e for e in identities if e.identity_id == pin]
+    exits = (
+        pinned
+        or [e for e in identities if e.rotation_endpoints is None]
+        or [e for e in identities if e.rotation_endpoints]
+    )
     exits = [e for e in exits if e.state in SCHEDULABLE_STATES] or exits
     # One entry per identity, so an exit is drawn as often as rotation uses it.
     rows: list[Proxy | None] = [e.proxy for e in exits]
     if not rows:
-        rows = list(await ProxyRepository(session).list_all()) or [None]
+        proxies = await ProxyRepository(session).list_all()
+        reserved = {e.proxy.id for e in identities if e.proxy}
+        spare = [row for row in proxies if row.healthy and row.id not in reserved]
+        rows = list(spare or proxies) or [None]
     random.shuffle(rows)
 
     urls: list[str | None] = []
@@ -324,7 +339,7 @@ async def platform_exits(
             break
         if row is None:
             urls.append(None)
-        elif row.healthy and (url := _decrypt(cipher, row)) is not None:
+        elif (row.healthy or pinned) and (url := _decrypt(cipher, row)) is not None:
             urls.append(url)
     log.debug("parse.expand_exits", platform=platform.value, exits=len(urls), direct=None in urls)
     return urls

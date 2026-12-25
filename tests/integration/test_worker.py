@@ -933,7 +933,7 @@ async def test_a_short_link_is_told_where_each_live_identity_leaves_from(
         assert _require(ours[bound].proxy, "the bound proxy").id == proxy_id
         assert ours[direct].proxy is None
         assert ours[direct].state == IdentityState.ACTIVE.value
-        assert [ours[i].in_rotation for i in (bound, direct, reserved)] == [True, True, False]
+        assert [ours[i].rotation_endpoints for i in (bound, direct, reserved)] == [None, None, []]
 
 
 async def test_a_failing_mint_records_the_reason_and_the_backoff(db_engine, redis_client):

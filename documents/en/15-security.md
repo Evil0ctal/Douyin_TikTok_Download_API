@@ -280,8 +280,8 @@ chain itself:
 4. The host address is used only when an identity of that platform already sends
    from it, or when no proxies are configured at all. If every proxy the
    platform's identities are bound to is unhealthy, the expansion is refused. A
-   platform with no identities yet is given a random healthy proxy, never the
-   host while proxies exist.
+   platform with no identities yet, or only ones reserved for the requests that
+   name them, is given a random healthy proxy, never the host while proxies exist.
 5. An exit gives way to another, three at most, only when the link was certainly
    not sent: nothing connects, the proxy refuses the tunnel or hangs up during
    the SOCKS handshake, or TLS to the platform fails. Any other failure ends the
@@ -289,8 +289,9 @@ chain itself:
    off within 20 seconds: the platform may have seen the link, and the same link
    from two addresses would tie the two together. Once a hop has been answered,
    the later hops on that platform stay on its exit.
-6. A request that carries its own `?proxy=` is expanded through that proxy and
-   nothing else, and one pinned with `?identity=` from that identity's exit.
+6. A request that carries its own `?proxy=` is expanded through that proxy, and
+   one pinned with `?identity=` from that identity's exit, even while its proxy is
+   marked unhealthy. Neither is moved to another exit.
 
 If the client followed redirects itself, the first off-allowlist host would
 already have been contacted by the time anyone looked.

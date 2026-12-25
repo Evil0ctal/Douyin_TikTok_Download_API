@@ -316,8 +316,8 @@ class IdentityExit(NamedTuple):
 
     identity_id: uuid.UUID
     state: str
-    #: Not restricted to some endpoints, nor kept for requests that name it.
-    in_rotation: bool
+    #: See ``Identity.rotation_endpoints``: None is every endpoint, empty none.
+    rotation_endpoints: list[str] | None
     #: None is the host's own address.
     proxy: Proxy | None
 
@@ -389,7 +389,7 @@ class IdentityRepository(Repository):
         on this, and it has no use for the cookie jars.
         """
         stmt = (
-            select(Identity.id, Identity.state, Identity.rotation_endpoints.is_(None), Proxy)
+            select(Identity.id, Identity.state, Identity.rotation_endpoints, Proxy)
             .outerjoin(Proxy, Identity.proxy_id == Proxy.id)
             .where(
                 Identity.platform == platform.value,

@@ -912,7 +912,7 @@ These are fine on a live instance; know what you are spending.
 | `dtk fetch` | One real platform request outside the scheduler, plus an archive row when `archive.enabled` is on |
 | `dtk proxy test` | One outbound request; writes health and geo back unless `--no-write` |
 | `dtk backup create` | Reads every exported table and gzips it. Minutes of CPU and possibly gigabytes of disk on a large archive |
-| `dtk proxy add`, `dtk proxy import` | Adds rows. No request leaves through a new proxy until an identity is minted on it, with one exception: for a platform that has no identities yet, short links are expanded through a random *healthy* proxy from the whole table, and a new row counts as healthy before it has ever been probed. For such a platform, once any proxy row exists and none is healthy, expansion fails instead of going direct |
+| `dtk proxy add`, `dtk proxy import` | Adds rows. No request leaves through a new proxy until an identity is minted on it, with one exception: for a platform that has no identities yet, or only reserved ones, short links are expanded through a random *healthy* proxy from the whole table, and a new row counts as healthy before it has ever been probed. For such a platform, once any proxy row exists and none is healthy, expansion fails instead of going direct |
 | `dtk config set` | Applied immediately across every running process. Correct, and therefore capable of changing behaviour instantly |
 | `dtk identity mint` | Drives the heaviest container in the stack, once per identity |
 

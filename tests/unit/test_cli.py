@@ -952,8 +952,8 @@ class TestFetchShortLink:
         monkeypatch.setattr(httpx, "AsyncClient", refuse)
         return proxies
 
-    def install_pool(self, monkeypatch: pytest.MonkeyPatch, *urls: str | None) -> None:
-        """One active identity behind each of ``urls``."""
+    def install_pool(self, monkeypatch: pytest.MonkeyPatch, *urls: str | None) -> list[uuid.UUID]:
+        """One active identity behind each of ``urls``, and their ids."""
         from dtk.db.repositories import IdentityExit
 
         def exit_behind(url: str | None) -> IdentityExit:
@@ -963,13 +963,16 @@ class TestFetchShortLink:
                 url_encrypted=Cipher(TEST_SECRET).encrypt(url, aad=str(key)),
                 healthy=True,
             )
-            return IdentityExit(uuid.uuid4(), IdentityState.ACTIVE.value, True, proxy or None)
+            return IdentityExit(uuid.uuid4(), IdentityState.ACTIVE.value, None, proxy or None)
+
+        exits = [exit_behind(url) for url in urls]
 
         class PoolSession(FakeSession):
             async def execute(self, _statement: Any) -> Any:
-                return FakeScalars([exit_behind(url) for url in urls])
+                return FakeScalars(exits)
 
         install_context(monkeypatch, PoolSession())
+        return [e.identity_id for e in exits]
 
     @pytest.mark.parametrize("bound_to", [PROXY_URL, None], ids=["proxied", "direct"])
     def test_it_leaves_from_the_platforms_own_exit(
@@ -986,6 +989,21 @@ class TestFetchShortLink:
         assert result.exit_code != 0
         assert left_from == [bound_to]
         assert "hunter2" not in result.output
+
+    def test_a_named_identity_is_found_in_any_spelling(
+        self,
+        runner: CliRunner,
+        monkeypatch: pytest.MonkeyPatch,
+        left_from: list[str | None],
+    ) -> None:
+        """Lost, the pin let the hop try the other identity's exit as well."""
+        _, named = self.install_pool(monkeypatch, None, PROXY_URL)
+
+        runner.invoke(
+            app, ["fetch", "https://v.douyin.com/abc123/", "--identity", str(named).upper()]
+        )
+
+        assert left_from == [PROXY_URL]
 
     def test_an_explicit_proxy_wins(
         self,

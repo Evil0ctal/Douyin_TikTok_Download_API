@@ -58,8 +58,8 @@ def fetch(
         target = await pipeline.resolve_target(
             url,
             proxy_url=proxy,
-            # Without --proxy the hop leaves from where the request below will,
-            # rather than showing the platform this host's address.
+            # Without --proxy the hop leaves from an exit the platform's
+            # identities use, or --identity's own, rather than always this host.
             egress=lambda platform, _pin: platform_exits(
                 ctx.session, ctx.cipher, platform, identity_id=identity_id
             ),

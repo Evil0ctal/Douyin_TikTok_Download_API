@@ -879,10 +879,14 @@ def an_identity(
     proxy: Proxy | None = None,
     *,
     state: IdentityState = IdentityState.ACTIVE,
-    in_rotation: bool = True,
+    rotation: list[str] | None = None,
 ) -> IdentityExit:
-    """Where one identity's requests leave from; no proxy is the host itself."""
-    return IdentityExit(uuid.uuid4(), state.value, in_rotation, proxy)
+    """Where one identity's requests leave from; no proxy is the host itself.
+
+    ``rotation`` is ``Identity.rotation_endpoints``: every endpoint, only the
+    listed ones, or none for an identity reserved for requests that name it.
+    """
+    return IdentityExit(uuid.uuid4(), state.value, rotation, proxy)
 
 
 class TestPlatformExits:
@@ -969,10 +973,47 @@ class TestPlatformExits:
 
     async def test_an_identity_out_of_rotation_does_not_lend_its_exit(self):
         """An account kept for the requests that name it stays off the rest."""
-        session = FakeSession([an_identity(in_rotation=False), an_identity(self.proxy("guest"))])
+        for kept_from in ([], ["douyin.author_posts"]):
+            session = FakeSession(
+                [an_identity(rotation=kept_from), an_identity(self.proxy("guest"))]
+            )
+            for _ in range(20):
+                assert await self.exits(session) == ["http://guest.example:1"]
+
+    async def test_a_pool_limited_to_some_endpoints_still_lends_its_exits(self):
+        """Unpinned requests do leave from there, and proxies nobody uses may
+        not reach the platform (#855)."""
+        session = FakeSession(
+            [an_identity(rotation=["douyin.author_posts"])], proxies=[self.proxy("unused")]
+        )
 
         for _ in range(20):
-            assert await self.exits(session) == ["http://guest.example:1"]
+            assert await self.exits(session) == [None]
+
+    async def test_a_pool_of_reserved_identities_is_one_with_no_identities(self):
+        """No unpinned request leaves from them, so no unpinned link does either:
+        not from the host behind the unbound one, nor from the bound one's proxy."""
+        own = self.proxy("own")
+        session = FakeSession(
+            [an_identity(rotation=[]), an_identity(own, rotation=[])],
+            proxies=[own, self.proxy("spare"), self.proxy("down", healthy=False)],
+        )
+
+        for _ in range(20):
+            assert await self.exits(session) == ["http://spare.example:1"]
+
+    async def test_a_reserved_identitys_proxy_is_lent_when_no_other_is_healthy(self):
+        own = self.proxy("own")
+        session = FakeSession(
+            [an_identity(rotation=[]), an_identity(own, rotation=[])],
+            proxies=[own, self.proxy("down", healthy=False)],
+        )
+
+        assert await self.exits(session) == ["http://own.example:1"]
+
+    async def test_reserved_identities_and_no_proxies_expand_from_the_host(self):
+        """There is no other exit, and the platform has already been shown it."""
+        assert await self.exits(FakeSession([an_identity(rotation=[])])) == [None]
 
     async def test_a_resting_identitys_exit_is_used_only_when_none_is_ready(self):
         resting = an_identity(state=IdentityState.COOLING)
@@ -984,13 +1025,36 @@ class TestPlatformExits:
 
     async def test_a_pinned_identity_answers_with_its_own_exit(self):
         """The request can only leave from there, so the hop does too."""
-        reserved = an_identity(self.proxy("own"), in_rotation=False, state=IdentityState.COOLING)
+        reserved = an_identity(self.proxy("own"), rotation=[], state=IdentityState.COOLING)
         session = FakeSession([reserved, an_identity(), an_identity(self.proxy("guest"))])
 
         for _ in range(20):
             assert await self.exits(session, identity_id=str(reserved.identity_id)) == [
                 "http://own.example:1"
             ]
+
+    async def test_a_pinned_identitys_proxy_is_used_while_marked_unhealthy(self):
+        """The pinned request goes through it whatever the prober last said."""
+        pinned = an_identity(self.proxy("own", healthy=False))
+        session = FakeSession([pinned, an_identity(self.proxy("guest"))])
+
+        assert await self.exits(session, identity_id=str(pinned.identity_id)) == [
+            "http://own.example:1"
+        ]
+
+    @pytest.mark.parametrize("spell", [str.upper, lambda pin: pin.replace("-", "")])
+    async def test_a_pin_is_a_uuid_however_it_is_spelled(self, spell):
+        """``dtk fetch`` accepts these too, and lost the pin without a word."""
+        pinned = an_identity(self.proxy("own"))
+        session = FakeSession([pinned, an_identity(self.proxy("guest"))])
+
+        assert await self.exits(session, identity_id=spell(str(pinned.identity_id))) == [
+            "http://own.example:1"
+        ]
+
+    async def test_a_pin_that_is_no_uuid_is_refused_rather_than_ignored(self):
+        with pytest.raises(InvalidParam):
+            await self.exits(FakeSession([an_identity()]), identity_id="0a1b2c3d")
 
     async def test_a_pin_on_another_platform_expands_as_if_unpinned(self):
         """The scheduler refuses the pair by name, which says more than this could."""
