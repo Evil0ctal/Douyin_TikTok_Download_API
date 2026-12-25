@@ -19,11 +19,13 @@ docs/design/02-identity-pool.md.
 
 from __future__ import annotations
 
+import asyncio
 import random
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, Final
 
 import httpx
+from socksio.exceptions import ProtocolError as SocksProtocolError
 
 from dtk.core.crypto import Cipher
 from dtk.core.db import session_scope
@@ -55,6 +57,13 @@ log = get_logger(__name__)
 
 EXPAND_TIMEOUT_SECONDS = 10.0
 
+#: How long a whole hop may take, in multiples of the timeout that bounds each
+#: step of it. Not every step has one: httpcore reads a SOCKS proxy's handshake
+#: without, so a proxy that accepted and went silent held a worker slot for good,
+#: and ``?proxy=`` lets a caller name one. More than 1, so that a connection
+#: timing out is still reported as that and may give way to another exit.
+EXPAND_DEADLINE_FACTOR: Final = 2
+
 #: How long a caller is asked to wait when every egress is unhealthy. The proxy
 #: prober sweeps on roughly this interval, so it is the soonest the answer can
 #: honestly change.
@@ -79,8 +88,16 @@ EXPAND_HEADERS: Final[dict[str, str]] = {
 _REDIRECT_STATUSES: Final = frozenset({301, 302, 303, 307, 308})
 
 #: What a hop raises when the request never went out: no connection, a proxy that
-#: refused the tunnel, or a proxy URL httpx will not take (the ValueError).
-_NEVER_SENT: Final = (httpx.ConnectError, httpx.ConnectTimeout, httpx.ProxyError, ValueError)
+#: refused the tunnel or broke off the SOCKS handshake, or a proxy URL httpx will
+#: not take (the ValueError). Not the deadline's TimeoutError, which does not say
+#: how far the hop had got.
+_NEVER_SENT: Final = (
+    httpx.ConnectError,
+    httpx.ConnectTimeout,
+    httpx.ProxyError,
+    SocksProtocolError,
+    ValueError,
+)
 
 #: Yields the proxy URLs one expansion may leave from, in the order to try them,
 #: with ``None`` for the host's own address; empty when there is no exit to use.
@@ -159,8 +176,15 @@ def redirect_fetcher(
                 "the link points outside the supported platforms",
                 details={"url": url},
             )
+        opened: list[Any] = []
+
+        async def keep(event: str, info: Mapping[str, Any]) -> None:
+            if event.endswith(".connect_tcp.complete"):
+                opened.append(info["return_value"])
+
         try:
             async with (
+                asyncio.timeout(timeout * EXPAND_DEADLINE_FACTOR),
                 httpx.AsyncClient(
                     follow_redirects=False,
                     proxy=proxy_url,
@@ -170,12 +194,12 @@ def redirect_fetcher(
                 # Streamed, because the hop that settles a chain is a real
                 # content page: the headers answer the question, and the body
                 # would be a megabyte of HTML pulled through a metered egress.
-                client.stream("GET", url) as response,
+                client.stream("GET", url, extensions={"trace": keep}) as response,
             ):
                 if response.status_code not in _REDIRECT_STATUSES:
                     return None
                 return response.headers.get("location") or None
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx.HTTPError, SocksProtocolError, TimeoutError, ValueError) as exc:
             # The type, never the message: an httpx error quotes the URL it
             # failed on, and a proxy URL carries a password. ValueError belongs
             # here for the same reason - a proxy row saved without a scheme is
@@ -186,6 +210,11 @@ def redirect_fetcher(
                 "the short link could not be followed",
                 details={"reason": "expand_failed"},
             ) from exc
+        finally:
+            # httpcore closes only a connection it finished making. One cut off
+            # mid-handshake would stay open for as long as the proxy likes.
+            for stream in opened:
+                await stream.aclose()
 
     return fetch
 
@@ -525,6 +554,7 @@ async def complete(
 
 
 __all__ = [
+    "EXPAND_DEADLINE_FACTOR",
     "EXPAND_HEADERS",
     "EXPAND_MAX_EXITS",
     "EXPAND_RETRY_AFTER_SECONDS",

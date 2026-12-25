@@ -282,9 +282,13 @@ chain itself:
    platform's identities are bound to is unhealthy, the expansion is refused. A
    platform with no identities yet is given a random healthy proxy, never the
    host while proxies exist.
-5. An exit that cannot connect gives way to another of the same platform's exits,
-   three at most. Once the request may have reached the platform it is not
-   repeated: the same link from two addresses would tie the two together.
+5. An exit gives way to another, three at most, only when the link was certainly
+   not sent: nothing connects, the proxy refuses the tunnel or hangs up during
+   the SOCKS handshake, or TLS to the platform fails. Any other failure ends the
+   expansion, including an exit that connects and then goes silent, which is cut
+   off within 20 seconds: the platform may have seen the link, and the same link
+   from two addresses would tie the two together. Once a hop has been answered,
+   the later hops on that platform stay on its exit.
 6. A request that carries its own `?proxy=` is expanded through that proxy and
    nothing else, and one pinned with `?identity=` from that identity's exit.
 

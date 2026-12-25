@@ -13,6 +13,7 @@ it to the exits those requests have.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
@@ -326,7 +327,7 @@ def fake_client(
         async def __aexit__(self, *exc: object) -> bool:
             return False
 
-        def stream(self, _method: str, url: str) -> _Stream:
+        def stream(self, _method: str, url: str, **_kwargs: Any) -> _Stream:
             failure = error or (unreachable or {}).get(self.proxy)
             if failure is not None:
                 raise failure
@@ -536,6 +537,72 @@ class TestTryingAnotherExit:
         assert raised.value.details["reason"] == "expand_failed"
         assert "s3cr3t" not in str(raised.value)
         assert len(built) == 2
+
+
+class SocksProxy:
+    """A SOCKS5 proxy that hears the greeting and never answers it: it goes
+    silent, or ``hangs_up``. Real sockets, because the fault is httpcore's."""
+
+    def __init__(self, *, hangs_up: bool = False) -> None:
+        self.hangs_up = hangs_up
+        self.connections = 0
+        self.released = asyncio.Event()
+
+    async def __aenter__(self) -> SocksProxy:
+        self._server = await asyncio.start_server(self._serve, "127.0.0.1", 0)
+        self.url = f"socks5://127.0.0.1:{self._server.sockets[0].getsockname()[1]}"
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        self._server.close()
+
+    async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        self.connections += 1
+        try:
+            await reader.read(64)
+            if not self.hangs_up:
+                await reader.read()
+        finally:
+            self.released.set()
+            writer.close()
+
+
+class TestASocksProxyThatNeverAnswers:
+    """httpcore reads the SOCKS handshake with no timeout, and reports a proxy
+    that closes during it with an error httpx does not translate."""
+
+    async def test_silence_ends_the_hop_and_releases_the_connection(self):
+        """``?proxy=`` lets a caller name this proxy, and each hop it held was a
+        worker slot gone until the worker restarted."""
+        async with SocksProxy() as proxy, asyncio.timeout(5):
+            with pytest.raises(Internal) as raised:
+                await parsing.redirect_fetcher(proxy_url=proxy.url, timeout=0.05)(SHORT_LINK)
+            # Cancelling the read is not enough to close the socket under it.
+            await proxy.released.wait()
+
+        assert raised.value.details["reason"] == "expand_failed"
+
+    async def test_silence_is_not_retried_from_another_exit(self):
+        """The deadline covers the whole hop, so it does not say how far it got."""
+        async with SocksProxy() as silent, SocksProxy() as other, asyncio.timeout(5):
+            fetcher = parsing.egress_fetcher(CountingEgress(silent.url, other.url), timeout=0.05)
+            with pytest.raises(Internal):
+                await fetcher(SHORT_LINK)
+
+        assert (silent.connections, other.connections) == (1, 0)
+
+    async def test_hanging_up_mid_handshake_gives_way_to_the_next_exit(self):
+        """The link is only sent once the handshake is over."""
+        async with (
+            SocksProxy(hangs_up=True) as first,
+            SocksProxy(hangs_up=True) as second,
+            asyncio.timeout(5),
+        ):
+            with pytest.raises(Internal) as raised:
+                await parsing.egress_fetcher(CountingEgress(first.url, second.url))(SHORT_LINK)
+
+        assert raised.value.details["reason"] == "expand_failed"
+        assert (first.connections, second.connections) == (1, 1)
 
 
 def a_worker(egress: parsing.ExitSource | None = None) -> TaskWorker:
