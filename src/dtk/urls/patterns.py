@@ -437,10 +437,16 @@ TIKTOK_ROUTES: tuple[Route, ...] = (
     # `/@/video/<id>` is what an old short link expands to when the author
     # handle is not part of it. Like the legacy mobile form below, the canonical
     # URL cannot carry a handle, and the detail endpoint keys off the id.
+    #
+    # The canonical URL keeps the empty handle, here and in every route below
+    # that has none. It used to be `/video/<id>`, which TikTok answers with its
+    # 404 page and no route here matched, so /parse recognised the link and the
+    # worker, handed the canonical form, refused it. Callers were given that
+    # spelling, so it is still accepted.
     Route(
-        re.compile(r"^/@/video/(?P<id>\d+)"),
+        re.compile(r"^/(?:@/)?video/(?P<id>\d+)"),
         ResourceKind.VIDEO,
-        "https://www.tiktok.com/video/{id}",
+        "https://www.tiktok.com/@/video/{id}",
         content_kind=ContentKind.VIDEO,
     ),
     Route(
@@ -479,7 +485,7 @@ TIKTOK_ROUTES: tuple[Route, ...] = (
     Route(
         re.compile(r"^/embed(?:/v2)?/(?P<id>\d+)"),
         ResourceKind.VIDEO,
-        "https://www.tiktok.com/video/{id}",
+        "https://www.tiktok.com/@/video/{id}",
         content_kind=ContentKind.VIDEO,
     ),
     # Legacy mobile share form: m.tiktok.com/v/<id>.html. The author handle is
@@ -489,7 +495,7 @@ TIKTOK_ROUTES: tuple[Route, ...] = (
     Route(
         re.compile(r"^/v/(?P<id>\d+)(?:\.html)?"),
         ResourceKind.VIDEO,
-        "https://www.tiktok.com/video/{id}",
+        "https://www.tiktok.com/@/video/{id}",
         content_kind=ContentKind.VIDEO,
     ),
     Route(
@@ -518,7 +524,7 @@ TIKTOK_ROUTES: tuple[Route, ...] = (
     Route(
         re.compile(r"[?&]item_id=(?P<id>\d+)"),
         ResourceKind.VIDEO,
-        "https://www.tiktok.com/video/{id}",
+        "https://www.tiktok.com/@/video/{id}",
     ),
 )
 

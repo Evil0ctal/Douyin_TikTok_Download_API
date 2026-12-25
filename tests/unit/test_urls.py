@@ -436,6 +436,28 @@ def test_first_url_picks_the_leading_link() -> None:
             id="tiktok-video-with-empty-handle",
         ),
         pytest.param(
+            "https://www.tiktok.com/@/video/7441718759359794464/?_r=1&_t=ZT-abc",
+            TIKTOK,
+            ResourceKind.VIDEO,
+            "7441718759359794464",
+            id="tiktok-video-with-empty-handle-slash-and-query",
+        ),
+        pytest.param(
+            # The canonical form this package gave out up to 5.2.0.
+            "https://www.tiktok.com/video/7441718759359794464",
+            TIKTOK,
+            ResourceKind.VIDEO,
+            "7441718759359794464",
+            id="tiktok-video-former-canonical-form",
+        ),
+        pytest.param(
+            "https://www.tiktok.com/foryou?item_id=7441718759359794464",
+            TIKTOK,
+            ResourceKind.VIDEO,
+            "7441718759359794464",
+            id="tiktok-item-id-in-the-query",
+        ),
+        pytest.param(
             "https://www.tiktok.com/embed/v2/6977813984663211269",
             TIKTOK,
             ResourceKind.VIDEO,
@@ -488,6 +510,18 @@ def test_identify(url: str, platform: Platform, resource: ResourceKind, resource
     assert kind.resource_id == resource_id
     assert kind.allowed
     assert kind.recognized
+
+    # The canonical URL is not only for show: `/parse` and MCP queue it, and the
+    # worker identifies it again. A form that did not survive the second reading
+    # was recognised at the door and then refused as INVALID_URL.
+    assert kind.url is not None
+    again = identify(kind.url)
+    assert (again.platform, again.resource, again.resource_id, again.url) == (
+        platform,
+        resource,
+        resource_id,
+        kind.url,
+    )
 
 
 @pytest.mark.parametrize(
@@ -829,6 +863,12 @@ def test_an_entry_cannot_buy_its_way_past_the_other_rules(url: str) -> None:
             id="tiktok-handle-case-preserved",
         ),
         pytest.param(
+            # Not `/video/<id>`: TikTok redirects that one to its 404 page.
+            f"https://m.tiktok.com/v/{TIKTOK_ID}.html",
+            f"https://www.tiktok.com/@/video/{TIKTOK_ID}",
+            id="tiktok-without-a-handle-keeps-the-empty-one",
+        ),
+        pytest.param(
             "https://www.douyin.com/unknown/path/?b=2&a=1&web_id=9",
             "https://www.douyin.com/unknown/path?a=1&b=2",
             id="unknown-path-keeps-sorted-meaningful-query",
@@ -1074,6 +1114,20 @@ async def test_resolve_a_profile_short_link() -> None:
     assert kind.resource is ResourceKind.USER
     assert kind.resource_id == SEC_USER_ID
     assert kind.url == f"https://www.douyin.com/user/{SEC_USER_ID}"
+
+
+async def test_resolve_a_tiktok_short_link_that_names_no_author() -> None:
+    """Issue 857: `/t/<slug>` on an old share link redirects to `/@/video/<id>`."""
+    fetcher = FakeRedirects(
+        {
+            "https://www.tiktok.com/t/ZTYwA76oF": (
+                f"https://www.tiktok.com/@/video/{TIKTOK_ID}?_r=1&_t=ZT-abc"
+            )
+        }
+    )
+    kind = await resolve("https://www.tiktok.com/t/ZTYwA76oF/", fetcher)
+    assert kind.resource is ResourceKind.VIDEO
+    assert kind.resource_id == TIKTOK_ID
 
 
 async def test_resolve_does_not_fetch_a_full_link() -> None:
