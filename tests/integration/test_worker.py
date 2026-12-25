@@ -894,7 +894,7 @@ async def test_the_direct_egress_takes_one_identity_once_the_proxies_are_taken(
 
 
 async def test_a_short_link_is_told_where_each_live_identity_leaves_from(
-    db_engine, cleanup_identities, cleanup_proxies
+    db_engine, redis_client, cleanup_identities, cleanup_proxies
 ):
     """#855 against the real tables: the join, the NULL proxy that means this
     host, and the NULL rotation list that means every endpoint."""
