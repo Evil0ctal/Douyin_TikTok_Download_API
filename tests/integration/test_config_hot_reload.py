@@ -299,7 +299,7 @@ class TestTheAllowlistReachesTheExpander:
         }
         seen: dict[str, frozenset[str]] = {}
 
-        def fake_egress_fetcher(egress, *, timeout=0.0, extra_hosts=frozenset()):
+        def fake_egress_fetcher(egress, *, identity_id=None, timeout=0.0, extra_hosts=frozenset()):
             seen["fetcher"] = extra_hosts
 
             async def fetch(url: str) -> str | None:

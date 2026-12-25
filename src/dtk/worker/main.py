@@ -587,7 +587,14 @@ class TaskWorker:
         # and a fetcher that had not heard of the operator's hosts would refuse
         # the hop expansion had just allowed.
         hosts = extra_url_hosts(self._config())
-        fetcher = parsing.egress_fetcher(self._egress, extra_hosts=hosts)
+        if proxy := run.params.get("proxy"):
+            # The request will leave through the caller's proxy, so the hop does
+            # too, and never through ours when theirs fails: they asked not to.
+            fetcher = parsing.redirect_fetcher(proxy_url=proxy, extra_hosts=hosts)
+        else:
+            fetcher = parsing.egress_fetcher(
+                self._egress, identity_id=run.params.get("identity"), extra_hosts=hosts
+            )
         if named:
             return await parsing.complete(run.endpoint, run.params, fetcher, extra_hosts=hosts)
 

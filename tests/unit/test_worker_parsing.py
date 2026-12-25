@@ -575,6 +575,42 @@ class TestWorkerPath:
 
         assert built == []
 
+    @pytest.mark.parametrize("endpoint", [TaskWorker.PARSE_ENDPOINT, "douyin.content_detail"])
+    async def test_a_callers_own_proxy_carries_the_hop_too(self, monkeypatch, endpoint):
+        """The request will leave from it. The hop used to leave from the pool
+        while the caller believed all of it went through their proxy."""
+        built = fake_client(monkeypatch, {"abc123": DOUYIN_VIDEO})
+        egress = CountingEgress(None)
+        run = a_run(endpoint, url=SHORT_LINK, proxy="http://203.0.113.7:8080")
+
+        await a_worker(egress)._resolve_endpoint(run)
+
+        assert {call["proxy"] for call in built} == {"http://203.0.113.7:8080"}
+        assert egress.calls == 0
+
+    async def test_a_callers_proxy_that_fails_is_not_swapped_for_ours(self, monkeypatch):
+        built = fake_client(monkeypatch, error=httpx.ConnectError("refused"))
+        egress = CountingEgress(None)
+
+        with pytest.raises(Internal):
+            await a_worker(egress)._resolve_endpoint(
+                a_run(TaskWorker.PARSE_ENDPOINT, url=SHORT_LINK, proxy="http://203.0.113.7:8080")
+            )
+
+        assert len(built) == 1
+        assert egress.calls == 0
+
+    async def test_a_pinned_identity_is_named_to_the_egress(self, monkeypatch):
+        fake_client(monkeypatch, {"abc123": DOUYIN_VIDEO})
+        egress = CountingEgress()
+        pin = str(uuid.uuid4())
+
+        await a_worker(egress)._resolve_endpoint(
+            a_run(TaskWorker.PARSE_ENDPOINT, url=SHORT_LINK, identity=pin)
+        )
+
+        assert egress.asked == [(Platform.DOUYIN, pin)]
+
     async def test_a_worker_without_an_egress_still_parses_a_full_url(self, monkeypatch):
         built = fake_client(monkeypatch)
 

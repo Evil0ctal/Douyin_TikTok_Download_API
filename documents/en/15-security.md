@@ -285,6 +285,8 @@ chain itself:
 5. An exit that cannot connect gives way to another of the same platform's exits,
    three at most. Once the request may have reached the platform it is not
    repeated: the same link from two addresses would tie the two together.
+6. A request that carries its own `?proxy=` is expanded through that proxy and
+   nothing else, and one pinned with `?identity=` from that identity's exit.
 
 If the client followed redirects itself, the first off-allowlist host would
 already have been contacted by the time anyone looked.

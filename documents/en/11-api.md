@@ -492,13 +492,14 @@ Sends the request as one named identity and no other. The case it exists for is 
 - The id is checked at submission for existence, retirement and platform, so a mistyped uuid is an immediate `400` or `404` naming the field rather than a task that queues, runs and fails. A retired identity is refused explicitly — retirement wipes the ciphertext, so there is no jar left to sign with.
 - A pinned request **neither reads nor writes the response cache** and is never joined to an unpinned task.
 - It gets **one** transport attempt instead of three. Retrying is only worth anything because the next attempt lands on a different identity behind a different exit; pinned, three attempts would just drain one identity's token bucket.
+- A short link is expanded from that identity's own exit too.
 - The identity id is echoed back in the result metadata as `identity_id` — only when you named it.
 
 See [Identities and proxies](./06-identities-and-proxies.md).
 
 ### `?proxy=<url>`
 
-Sends the upstream request through an egress **you** supply, replacing the identity's own exit.
+Sends the upstream request through an egress **you** supply, replacing the identity's own exit. When the link is a short one, the hop that expands it goes through the same proxy, and is not retried through the instance's own exits if yours cannot connect.
 
 - Refused unless an administrator sets `security.request_proxy` to `public` or `any`. The default is `deny`, and an unrecognised value is treated as `deny` — a typo in configuration must not be the thing that opens a network.
 - `public` accepts only publicly routable destinations. A proxy given by name is resolved, every address it answers with must be public, and the request is dialled at the address that was checked rather than at the name — so `http://proxy.example.com:8080` is sent on as `http://<its address>:8080`. An `https` proxy keeps its name, because its certificate is verified against it. `any` accepts loopback and private ranges too and is only coherent when every API key holder is already trusted with the network the instance runs in.
