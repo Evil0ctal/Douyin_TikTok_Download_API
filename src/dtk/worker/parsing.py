@@ -89,15 +89,17 @@ EXPAND_HEADERS: Final[dict[str, str]] = {
 _REDIRECT_STATUSES: Final = frozenset({301, 302, 303, 307, 308})
 
 #: What a hop raises when the request never went out: no connection, a proxy that
-#: refused the tunnel or broke off the SOCKS handshake, or a proxy URL httpx will
-#: not take (the ValueError). Not the deadline's TimeoutError, which does not say
-#: how far the hop had got.
+#: refused the tunnel or closed during the SOCKS handshake, or a proxy URL that
+#: cannot be used (ValueError, or OverflowError for a SOCKS password over 255
+#: bytes). Not the deadline's TimeoutError, which does not say how far the hop
+#: had got.
 _NEVER_SENT: Final = (
     httpx.ConnectError,
     httpx.ConnectTimeout,
     httpx.ProxyError,
     SocksProtocolError,
     ValueError,
+    OverflowError,
 )
 
 #: Yields the proxy URLs one expansion may leave from, in the order to try them,
@@ -200,7 +202,13 @@ def redirect_fetcher(
                 if response.status_code not in _REDIRECT_STATUSES:
                     return None
                 return response.headers.get("location") or None
-        except (httpx.HTTPError, SocksProtocolError, TimeoutError, ValueError) as exc:
+        except (
+            httpx.HTTPError,
+            SocksProtocolError,
+            TimeoutError,
+            ValueError,
+            OverflowError,
+        ) as exc:
             # The type, never the message: an httpx error quotes the URL it
             # failed on, and a proxy URL carries a password. ValueError belongs
             # here for the same reason - a proxy row saved without a scheme is

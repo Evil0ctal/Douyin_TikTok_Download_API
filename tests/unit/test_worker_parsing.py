@@ -576,7 +576,7 @@ class TestASocksProxyThatNeverAnswers:
         worker slot gone until the worker restarted."""
         async with SocksProxy() as proxy, asyncio.timeout(5):
             with pytest.raises(Internal) as raised:
-                await parsing.redirect_fetcher(proxy_url=proxy.url, timeout=0.05)(SHORT_LINK)
+                await parsing.redirect_fetcher(proxy_url=proxy.url, timeout=0.25)(SHORT_LINK)
             # Cancelling the read is not enough to close the socket under it.
             await proxy.released.wait()
 
@@ -585,11 +585,31 @@ class TestASocksProxyThatNeverAnswers:
     async def test_silence_is_not_retried_from_another_exit(self):
         """The deadline covers the whole hop, so it does not say how far it got."""
         async with SocksProxy() as silent, SocksProxy() as other, asyncio.timeout(5):
-            fetcher = parsing.egress_fetcher(CountingEgress(silent.url, other.url), timeout=0.05)
+            fetcher = parsing.egress_fetcher(CountingEgress(silent.url, other.url), timeout=0.25)
             with pytest.raises(Internal):
                 await fetcher(SHORT_LINK)
 
         assert (silent.connections, other.connections) == (1, 0)
+
+    async def test_a_password_socks_cannot_carry_is_an_expansion_failure(self):
+        """socksio packs its length into one byte and lets the OverflowError out."""
+
+        async def wants_a_password(reader, writer):
+            await reader.read(64)
+            writer.write(b"\x05\x02")
+            await reader.read()
+            writer.close()
+
+        server = await asyncio.start_server(wants_a_password, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        async with server, asyncio.timeout(5):
+            with pytest.raises(Internal) as raised:
+                await parsing.redirect_fetcher(
+                    proxy_url=f"socks5://user:{'x' * 300}@127.0.0.1:{port}", timeout=0.25
+                )(SHORT_LINK)
+
+        assert raised.value.details["reason"] == "expand_failed"
+        assert isinstance(raised.value.__cause__, OverflowError)
 
     async def test_hanging_up_mid_handshake_gives_way_to_the_next_exit(self):
         """The link is only sent once the handshake is over."""
