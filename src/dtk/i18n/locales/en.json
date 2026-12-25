@@ -402,7 +402,7 @@
       },
       "downloads_delete_files": {
         "summary": "Delete a download's files",
-        "description": "Removes what a download stored and keeps the record, which then reads as cleaned up - the same as when the size ceiling removes it, so asking for the download again brings the files back. The downloads of one post share a directory: this removes it and marks every record in it, and is refused while any of them is running or pinned. To remove the post and its records altogether, use POST /api/v1/archive/delete."
+        "description": "Removes what a download stored and keeps the record, which then reads as cleaned up - the same as when the size ceiling removes it, so asking for the download again brings the files back. The downloads of one post share a directory: this removes it and marks every record in it, and is refused while any of them is running or pinned. A download that failed before its post could be fetched never had files; its record is marked all the same, with nothing freed. To remove the post and its records altogether, use POST /api/v1/archive/delete."
       },
       "downloads_cancel": {
         "summary": "Cancel a download",

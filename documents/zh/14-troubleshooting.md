@@ -155,7 +155,7 @@ MCP 的工具错误用的是同一个信封，所以一套错误处理同时覆�
 | `CANCELLED` | 409 | 否 | 有人主动停了这个任务。重试等于无视他 |
 | `METHOD_NOT_ALLOWED` | 405 | 否 | 这个路径不接受该 HTTP 方法 |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | 否 | 请求体的媒体类型不对 |
-| `INTERNAL` | 500 | 是 | 意料之外的失败。看服务端日志；反复出现就值得报 bug |
+| `INTERNAL` | 500 | 是 | 意料之外的失败。看服务端日志；反复出现就值得报 bug。带 `details.cause: downloader_refused` 时见[下文](#下载器拒绝了请求) |
 
 `NOT_CONFIGURED` 和 `DOWNLOADER_UNAVAILABLE` 长得像，但被刻意分开：前者是这套安装的永久属性（「这里没有下载器」），后者是一个服务挂了（「下载器存在但没应答」）。它们要求调用方做的事正好相反。
 
@@ -861,6 +861,12 @@ docker compose -p dtk -f docker/compose.yml logs downloader | tail -40
 ```
 
 这个容器是一个 scratch 镜像加一个静态 Go 二进制——没有 shell，没有包管理器——所以它的健康检查是二进制自己探自己。
+
+### 下载器拒绝了请求
+
+删除媒体时返回 `INTERNAL`（500）且带 `details.cause: downloader_refused`：sidecar 在运行，也应答了，但答案是拒绝。`details.refusal` 是它的原话。`unauthorized` 说明应用和 sidecar 两侧的 `DTK_DOWNLOADER_TOKEN` 不一致；权限或只读错误是媒体卷的问题；其它情况都值得带上这句话报 bug。记录保持原样；如果一次删除多个作品，其中一部分的文件可能已经删掉了，解决原因后再删一次即可完成。
+
+5.2.0 及之前，这种情况会报成 `DOWNLOADER_UNAVAILABLE`，而在抓到作品之前就失败的下载每次删除都会遇到。
 
 ### 下载返回 `QUEUE_FULL`，`Retry-After` 是 300 秒
 

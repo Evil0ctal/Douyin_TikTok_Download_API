@@ -388,7 +388,7 @@ curl -sS "$DTK_BASE_URL/api/v1/parse?lang=zh" -X POST \
 | `RATE_LIMITED` | 429 | **是** | 请求过于频繁；请遵守 `retry_after` |
 | `SETUP_TOKEN_INVALID` | 403 | 否 | 首次初始化令牌错误或已用掉 |
 | `NOT_CONFIGURED` | 501 | 否 | 本部署从来就没有这个可选组件 |
-| `INTERNAL` | 500 | **是** | 意料之外；报 bug 时请附上 `X-Request-ID` |
+| `INTERNAL` | 500 | **是** | 意料之外；报 bug 时请附上 `X-Request-ID`。带 `details.cause: downloader_refused` 时，是媒体边车应答了但拒绝了请求，原话在 `details.refusal` 里；见[故障排查](./14-troubleshooting.md#下载器拒绝了请求) |
 | `UPSTREAM_RISK_CONTROL` | 502 | **是** | 平台判定该请求为自动化流量，相关身份进入冷却 |
 | `UPSTREAM_CHANGED` | 502 | 否 | 平台响应结构与解析器不再匹配，`details.path` 指出字段。请反馈 |
 | `SIGNING_FAILED` | 502 | **是** | 签名失败，算法可能已失效。带 `details.cause: user_agent_mismatch` 时则不是：这个身份的 User-Agent 不是 browser-rpc 的，又没法原生签名——重试只有换到别的身份上才会成功；见[故障排查](./14-troubleshooting.md#api-和-worker-日志里的-browser-rpc-拒绝) |

@@ -156,7 +156,7 @@ Read from `src/dtk/core/errors.py`. "Retryable" is what the code itself declares
 | `CANCELLED` | 409 | no | Somebody stopped this task. Retrying ignores them |
 | `METHOD_NOT_ALLOWED` | 405 | no | Wrong HTTP method for this path |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | no | Wrong request body media type |
-| `INTERNAL` | 500 | yes | An unexpected failure. Check the server logs; a repeated one is a bug worth reporting |
+| `INTERNAL` | 500 | yes | An unexpected failure. Check the server logs; a repeated one is a bug worth reporting. With `details.cause: downloader_refused`, see [below](#the-downloader-refused-a-request) |
 
 `NOT_CONFIGURED` and `DOWNLOADER_UNAVAILABLE` look similar and are deliberately different: the first is a permanent property of the install ("there is no downloader here"), the second is a service that is down ("the downloader exists and did not answer"). They want opposite things from the caller.
 
@@ -878,6 +878,12 @@ docker compose -p dtk -f docker/compose.yml logs downloader | tail -40
 ```
 
 The container is a scratch image with one static Go binary — no shell, no package manager — so its healthcheck is the binary probing itself.
+
+### The downloader refused a request
+
+`INTERNAL` (500) with `details.cause: downloader_refused` when deleting media: the sidecar is up and answered no. `details.refusal` is its own sentence. `unauthorized` means `DTK_DOWNLOADER_TOKEN` differs between the app and the sidecar. A permission or read-only error is the media volume. Anything else is a bug worth reporting, with that sentence. The records are left as they were; if several posts were being deleted, the files of some may already be gone, and deleting again once the cause is fixed finishes the job.
+
+Up to 5.2.0 this was reported as `DOWNLOADER_UNAVAILABLE`, and a download that failed before its post was fetched always hit it.
 
 ### `QUEUE_FULL` on a download, with a 300-second `Retry-After`
 

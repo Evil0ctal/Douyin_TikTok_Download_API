@@ -389,7 +389,7 @@ Every failure is the same envelope with `success: false`. Branch on `error.code`
 | `RATE_LIMITED` | 429 | **yes** | Too many requests; honour `retry_after` |
 | `SETUP_TOKEN_INVALID` | 403 | no | The first-run token is wrong or spent |
 | `NOT_CONFIGURED` | 501 | no | This deployment never had that optional component |
-| `INTERNAL` | 500 | **yes** | Unexpected; quote `X-Request-ID` in a bug report |
+| `INTERNAL` | 500 | **yes** | Unexpected; quote `X-Request-ID` in a bug report. `details.cause: downloader_refused` is the media sidecar answering and refusing, in its own words in `details.refusal`; see [Troubleshooting](./14-troubleshooting.md#the-downloader-refused-a-request) |
 | `UPSTREAM_RISK_CONTROL` | 502 | **yes** | The platform flagged the request; the identity is cooling down |
 | `UPSTREAM_CHANGED` | 502 | no | The platform's response no longer matches the parser; `details.path` names the field. Report it |
 | `SIGNING_FAILED` | 502 | **yes** | Signing failed; the algorithm may be out of date. `details.cause: user_agent_mismatch` says otherwise: the identity's User-Agent is not browser-rpc's, and it could not be signed natively - a retry succeeds only if it is served by another identity; see [Troubleshooting](./14-troubleshooting.md#browser-rpc-refusals-in-the-api-and-worker-logs) |

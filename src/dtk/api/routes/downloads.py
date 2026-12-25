@@ -39,6 +39,7 @@ from dtk.api.routes.schemas import DedupeRequest, DownloadRequest, PinRequest, R
 from dtk.api.routes.support import (
     DEFAULT_ADMIN_PAGE_SIZE,
     MAX_ADMIN_PAGE_SIZE,
+    downloader_error,
     ok,
 )
 from dtk.core.config import BootstrapSettings
@@ -380,8 +381,8 @@ async def deduplicate(
             # Same rule as deleting an archived post: refuse rather than leave
             # bytes nothing points at.
             log.warning("media.dedupe.downloader_failed", error=str(exc)[:200])
-            raise DownloaderDown(
-                "the media downloader did not answer, nothing was removed"
+            raise downloader_error(
+                exc, "the media downloader did not answer, nothing was removed"
             ) from exc
         finally:
             await client.aclose()
@@ -702,6 +703,9 @@ async def delete_download_files(
     pinned, because a pin is the promise that these files stay. Removing the
     post and its records altogether is `POST /api/v1/archive/delete`.
 
+    A download that failed before its post could be fetched never had files.
+    Its record is marked like any other, with nothing freed.
+
     **Returns**
 
     How many records were marked and how many bytes the sidecar freed. Files
@@ -729,6 +733,26 @@ async def delete_download_files(
             details={"download_id": str(download_id), "pinned": pinned},
         )
 
+    # Nothing was ever written under the placeholder, and the sidecar refuses to
+    # be asked about it (#854). Marked all the same, as a failed download with a
+    # real directory is: the console offers Delete on every row that is not.
+    pending = downloads.is_pending_directory(row.directory)
+    freed = 0 if pending else await _remove_directory(request, row)
+
+    marked = await downloads.mark_evicted(session, [other.id for other in sharing])
+    await session.commit()
+    log.info(
+        "media.download.files_deleted",
+        download_id=str(download_id),
+        downloads=marked,
+        freed_bytes=freed,
+        actor=str(principal.user_id) if principal.user_id else None,
+    )
+    return ok(request, {"download_id": str(download_id), "downloads": marked, "freed_bytes": freed})
+
+
+async def _remove_directory(request: Request, row: Any) -> int:
+    """Have the sidecar remove one download's directory. Returns the bytes freed."""
     settings: BootstrapSettings = request.app.state.settings
     if not settings.downloader_url:
         # The bytes are on the volume and only the sidecar can reach them.
@@ -743,8 +767,10 @@ async def delete_download_files(
     try:
         removed = await client.delete([row.directory])
     except DownloaderUnavailable as exc:
-        log.warning("media.download.delete_failed", download_id=str(download_id), error=str(exc))
-        raise DownloaderDown("the media downloader did not answer, so nothing was deleted") from exc
+        log.warning("media.download.delete_failed", download_id=str(row.id), error=str(exc))
+        raise downloader_error(
+            exc, "the media downloader did not answer, so nothing was deleted"
+        ) from exc
     finally:
         await client.aclose()
     # Only what the sidecar confirmed is marked, as the eviction sweep does: a
@@ -752,18 +778,7 @@ async def delete_download_files(
     # sweep would ever reclaim.
     if row.directory not in {str(path) for path in removed.get("removed") or []}:
         raise DownloaderDown("the media downloader did not confirm removing the files")
-
-    marked = await downloads.mark_evicted(session, [other.id for other in sharing])
-    await session.commit()
-    freed = int(removed.get("freed_bytes") or 0)
-    log.info(
-        "media.download.files_deleted",
-        download_id=str(download_id),
-        downloads=marked,
-        freed_bytes=freed,
-        actor=str(principal.user_id) if principal.user_id else None,
-    )
-    return ok(request, {"download_id": str(download_id), "downloads": marked, "freed_bytes": freed})
+    return int(removed.get("freed_bytes") or 0)
 
 
 @router.delete(

@@ -1567,6 +1567,7 @@ class Sidecar:
         self.asked: list[list[str]] = []
         self.confirms = True
         self.answers = True
+        self.refusal: str | None = None
 
     def client(self, *_args: Any, **_kwargs: Any) -> Any:
         sidecar = self
@@ -1576,6 +1577,12 @@ class Sidecar:
                 sidecar.asked.append(list(paths))
                 if not sidecar.answers:
                     raise media.DownloaderUnavailable("downloader /files/delete failed")
+                if sidecar.refusal is not None:
+                    raise media.DownloaderRefused(
+                        f"downloader /files/delete refused the request: {sidecar.refusal}",
+                        status=400,
+                        refusal=sidecar.refusal,
+                    )
                 return {"freed_bytes": 2048, "removed": paths if sidecar.confirms else []}
 
             async def health(self) -> Any:
@@ -1727,6 +1734,44 @@ async def test_an_unreachable_sidecar_changes_nothing(api_app, db_engine, redis_
 
     assert response.status_code == 503
     assert await _removed_at(download_id) == [None]
+
+
+async def test_a_refusal_says_so_and_changes_nothing(api_app, db_engine, redis_client, sidecar):
+    """#854: it was reported as a downloader that did not answer."""
+    user_id = await make_user()
+    key = await media_key(user_id)
+    download_id = await _record(CONTENT_ID, directory="d/a/1", created=datetime.now(UTC))
+    sidecar.refusal = "unauthorized"
+
+    response = await _delete_files(api_app, key, download_id)
+
+    assert response.status_code == 500
+    error = envelope(response)["error"]
+    assert error["code"] == "INTERNAL"
+    assert error["details"] == {"cause": "downloader_refused", "refusal": "unauthorized"}
+    assert "unauthorized" in error["message"]
+    assert await _removed_at(download_id) == [None]
+
+
+async def test_a_download_that_never_fetched_is_cleared_without_the_sidecar(
+    api_app, db_engine, redis_client, sidecar
+):
+    """#854: its directory is the placeholder, which the sidecar refuses."""
+    user_id = await make_user()
+    key = await media_key(user_id)
+    async with session_scope() as session:
+        download = await downloads.create_pending(session, platform="douyin", content_id=CONTENT_ID)
+        download_id = download.id
+        await downloads.fail(session, download_id, "this instance has not archived that post")
+
+    body = envelope(await _delete_files(api_app, key, download_id))["data"]
+
+    assert body == {"download_id": str(download_id), "downloads": 1, "freed_bytes": 0}
+    assert sidecar.asked == []
+    # Marked, or the console would go on offering to delete it.
+    assert await _removed_at(download_id) != [None]
+    again = envelope(await _delete_files(api_app, key, download_id))["data"]
+    assert again["downloads"] == 0
 
 
 async def test_without_a_downloader_the_files_cannot_be_reached(api_app, db_engine, redis_client):

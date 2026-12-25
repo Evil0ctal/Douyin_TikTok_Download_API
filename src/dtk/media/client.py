@@ -45,6 +45,22 @@ class DownloaderBusy(DownloaderUnavailable):
     """The sidecar's queue is full. The caller should retry later, not harder."""
 
 
+class DownloaderRefused(DownloaderUnavailable):
+    """The downloader answered, and the answer was an error.
+
+    A subclass because most callers only need to know the job did not happen.
+    Its own type because it is not silence: reported as "did not answer", a
+    refused path sent the operator to a container that was up and healthy
+    (#854).
+    """
+
+    def __init__(self, message: str, *, status: int, refusal: str) -> None:
+        super().__init__(message)
+        self.status = status
+        #: The sidecar's own sentence, without this side's framing around it.
+        self.refusal = refusal
+
+
 @dataclass(frozen=True, slots=True)
 class DownloaderHealth:
     available: bool
@@ -109,7 +125,11 @@ class DownloaderClient:
             raise DownloaderBusy("the downloader queue is full")
         if response.status_code >= 400:
             detail = _error_of(response)
-            raise DownloaderUnavailable(f"downloader {path} refused the request: {detail}")
+            raise DownloaderRefused(
+                f"downloader {path} refused the request: {detail}",
+                status=response.status_code,
+                refusal=detail,
+            )
         return _body_of(response)
 
     async def health(self) -> DownloaderHealth:
@@ -144,10 +164,8 @@ class DownloaderClient:
         """
         try:
             return await self._call("GET", f"/jobs/{job_id}", timeout=POLL_TIMEOUT_SECONDS)
-        except DownloaderUnavailable as exc:
-            if "refused the request" in str(exc):
-                return None
-            raise
+        except DownloaderRefused:
+            return None
 
     async def cancel(self, job_id: str) -> bool:
         try:
@@ -192,5 +210,6 @@ __all__ = [
     "DownloaderBusy",
     "DownloaderClient",
     "DownloaderHealth",
+    "DownloaderRefused",
     "DownloaderUnavailable",
 ]

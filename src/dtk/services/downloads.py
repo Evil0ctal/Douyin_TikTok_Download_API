@@ -179,7 +179,8 @@ def _payload(
 #: Where a download goes before anyone knows who made the post. The worker
 #: rewrites the row's directory once it has fetched it, so nothing is ever
 #: written under this - it only has to be a valid path that cannot collide with
-#: a real author id.
+#: a real author id. That also makes it a path the sidecar refuses, so it must
+#: never be sent there: :func:`is_pending_directory`.
 PENDING_AUTHOR: Final = "_pending"
 
 
@@ -189,6 +190,16 @@ def directory_of(row: ArchivedContent) -> str:
 
 def pending_directory(platform: str, content_id: str) -> str:
     return f"{platform}/{PENDING_AUTHOR}/{content_id}"
+
+
+def is_pending_directory(directory: str) -> bool:
+    """Whether this is still the placeholder, which nothing is ever written to.
+
+    The directory and not ``file_count == 0``: a download that failed after it
+    was submitted has no finished file either, and did leave a ``meta.json``
+    and perhaps a ``.part`` for the sidecar to remove.
+    """
+    return directory.split("/")[1:2] == [PENDING_AUTHOR]
 
 
 # ---------------------------------------------------------------------------
@@ -600,9 +611,15 @@ async def directories_for(
 
     Includes rows in any state, not just ``done``: a cancelled or partial
     download still wrote bytes, and "delete what you have of this post" has to
-    mean all of it. Rows already evicted are skipped - there is nothing on disk
-    to ask the sidecar about - but they are still returned as ids, because the
-    record goes with the post either way.
+    mean all of it. Rows already evicted are skipped, and so are those that
+    never got past the placeholder - there is nothing on disk to ask the
+    sidecar about - but they are still returned as ids, because the record goes
+    with the post either way.
+
+    Leaving the placeholder in was worse than a refusal (#854). The sidecar
+    works down the list and stops at the first path it will not take, so a
+    failed first attempt beside a stored retry lost the stored files, answered
+    "nothing was deleted", and could never be deleted afterwards.
     """
     if not keys:
         return [], []
@@ -618,7 +635,13 @@ async def directories_for(
         .all()
     )
     directories = sorted(
-        {row.directory for row in rows if row.directory and row.files_removed_at is None}
+        {
+            row.directory
+            for row in rows
+            if row.directory
+            and row.files_removed_at is None
+            and not is_pending_directory(row.directory)
+        }
     )
     return directories, [row.id for row in rows]
 
@@ -1006,6 +1029,7 @@ __all__ = [
     "fail",
     "find_duplicates",
     "get",
+    "is_pending_directory",
     "job_payload",
     "mark_evicted",
     "mark_running",
