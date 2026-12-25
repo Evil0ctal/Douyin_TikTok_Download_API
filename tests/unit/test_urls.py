@@ -516,6 +516,14 @@ def test_first_url_picks_the_leading_link() -> None:
             id="tiktok-search-tab-keyword-after-another-param",
         ),
         pytest.param(
+            # Two keywords: the first one wins, as it always has.
+            "https://www.tiktok.com/search?q=cats&q=dogs",
+            TIKTOK,
+            ResourceKind.SEARCH,
+            "cats",
+            id="tiktok-search-keeps-the-first-keyword",
+        ),
+        pytest.param(
             # ... but "+" in a path segment is a literal plus, not a space.
             "https://www.douyin.com/search/cat+videos",
             DOUYIN,
