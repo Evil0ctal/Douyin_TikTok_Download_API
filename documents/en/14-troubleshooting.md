@@ -408,7 +408,9 @@ The console's **Identities** page (`/identities`) shows the same with health, an
 
 **One deliberate behaviour worth knowing:** when *every* live identity for a platform is failing, the filler holds the level rather than minting more. That is a platform-wide event, not a shortage, and adding five fresh visitors during an incident is the loudest signal this deployment could possibly send.
 
-**Short links have their own version of this.** Expanding `v.douyin.com/…` or `vm.tiktok.com/…` needs an egress, and it goes through a proxy like everything else. With no proxies configured at all it expands directly from this host. With proxies configured but all unhealthy, expansion raises `IDENTITY_POOL_EXHAUSTED` with `details.reason = no_healthy_egress` — falling back to the host address is the one answer that would leak something new.
+**Short links have their own version of this.** Expanding `v.douyin.com/…` or `vm.tiktok.com/…` leaves from an exit that platform's identities use: the proxy they are bound to, or this host for identities with no proxy. When every proxy they are bound to is unhealthy, expansion raises `IDENTITY_POOL_EXHAUSTED` with `details.reason = no_healthy_egress` — falling back to the host address, or to a proxy that platform has never seen, is the one answer that would leak something new.
+
+`INTERNAL` with `details.reason = expand_failed` means the hop itself failed, after up to three of those exits if they could not connect. A healthy proxy is one that reached the probe's test address, which does not prove it can reach Douyin or TikTok: check that the platform's identities are bound to proxies that can. Up to 5.2.0 every short link left through a random healthy proxy whatever the identities used, so one that could not reach the platform broke short links even for identities that fetch directly.
 
 ---
 

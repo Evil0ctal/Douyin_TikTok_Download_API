@@ -271,13 +271,20 @@ chain itself:
 1. At most 5 hops, with loop detection.
 2. Each `Location` is handed back and re-validated against the allowlist before
    anything else is requested.
-3. The expansion request carries no cookie and no signature, and leaves
-   through a healthy proxy picked at random from the pool — deliberately not a
-   leased identity, because the hop happens before the endpoint — and therefore
-   the platform and the identity — is known. An instance with no proxies
-   configured expands directly from the host; one whose proxies all exist but
-   are unhealthy refuses the expansion rather than falling back to the host
-   address.
+3. The expansion request carries no cookie and no signature, and leaves from an
+   exit the platform's own requests already use. The short link's host says which
+   platform that is, so the exit is drawn from that platform's identities: the
+   proxy one is bound to, or the host address for an identity with no proxy. It
+   is deliberately not a leased identity, because which one will serve the request
+   is not known until the link has been followed.
+4. The host address is used only when an identity of that platform already sends
+   from it, or when no proxies are configured at all. If every proxy the
+   platform's identities are bound to is unhealthy, the expansion is refused. A
+   platform with no identities yet is given a random healthy proxy, never the
+   host while proxies exist.
+5. An exit that cannot connect gives way to another of the same platform's exits,
+   three at most. Once the request may have reached the platform it is not
+   repeated: the same link from two addresses would tie the two together.
 
 If the client followed redirects itself, the first off-allowlist host would
 already have been contacted by the time anyone looked.

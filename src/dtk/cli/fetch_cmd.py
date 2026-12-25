@@ -24,6 +24,7 @@ from dtk.core.types import Outcome
 from dtk.ops import pipeline
 from dtk.ops.masking import mask_url, short_id
 from dtk.services import archive
+from dtk.worker.parsing import platform_exits
 from dtk.worker.registry import resolve
 
 log = get_logger(__name__)
@@ -41,7 +42,11 @@ def fetch(
         str | None, typer.Option("--identity", help="Use this identity instead of the next one")
     ] = None,
     proxy: Annotated[
-        str | None, typer.Option("--proxy", help="Proxy for the short-link expansion hop")
+        str | None,
+        typer.Option(
+            "--proxy",
+            help="Proxy for the short-link expansion hop, instead of the platform's own exit",
+        ),
     ] = None,
     timeout: Annotated[
         float, typer.Option("--timeout", help="Seconds to wait for the platform")
@@ -51,7 +56,14 @@ def fetch(
 
     async def operation(ctx: runtime.Context) -> dict[str, Any]:
         target = await pipeline.resolve_target(
-            url, proxy_url=proxy, extra_hosts=extra_url_hosts(ctx.config)
+            url,
+            proxy_url=proxy,
+            # Without --proxy the hop leaves from where the request below will,
+            # rather than showing the platform this host's address.
+            egress=lambda platform, _pin: platform_exits(
+                ctx.session, ctx.cipher, platform, identity_id=identity_id
+            ),
+            extra_hosts=extra_url_hosts(ctx.config),
         )
         call = resolve(target.endpoint, target.params, ctx.config)
         identity = await pipeline.pick_identity(

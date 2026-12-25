@@ -6,8 +6,9 @@ it a link" path fails with "unknown endpoint", which is the single most likely
 thing a first-time user tries.
 
 Expanding the short link is also the one request the service makes before it
-has an identity, and therefore the one place the host's own address could reach
-the platform. The tests from :class:`TestEgress` down pin it to the pool.
+has an identity, and therefore the one place an address the platform's own
+requests never use could reach it. The tests from :class:`TestEgress` down pin
+it to the exits those requests have.
 """
 
 from __future__ import annotations
@@ -30,7 +31,9 @@ from dtk.core.errors import (
     NotConfigured,
     UnsupportedContent,
 )
+from dtk.core.types import IdentityState, Platform
 from dtk.db.models import Proxy
+from dtk.db.repositories import IdentityExit
 from dtk.urls import identify
 from dtk.worker import parsing, registry
 from dtk.worker.main import TaskRun, TaskWorker
@@ -40,6 +43,7 @@ DOUYIN_VIDEO = "https://www.douyin.com/video/7372484719365098803"
 TIKTOK_VIDEO = "https://www.tiktok.com/@someone/video/7372484719365098803"
 DOUYIN_USER = "https://www.douyin.com/user/MS4wLjABAAAA_synthetic_sec_uid"
 SHORT_LINK = "https://v.douyin.com/abc123/"
+TIKTOK_SHORT_LINK = "https://vm.tiktok.com/ZSabc123/"
 #: Credentials in the authority, so a test can assert they never come back out.
 PROXY_URL = "http://pool:s3cr3t@egress.example:8080"
 SECRET_KEY = "unit-test-secret-key-0123456789abcdef"
@@ -286,13 +290,15 @@ def fake_client(
     hops: dict[str, str] | None = None,
     *,
     error: Exception | None = None,
+    unreachable: dict[str | None, Exception] | None = None,
 ) -> list[dict[str, Any]]:
     """Stand in for ``httpx.AsyncClient``; collect how each one was built.
 
     Expansion is the only part of this module that opens a socket, so the
     arguments the client is built with are what say which address the hop would
     have left from. ``hops`` maps a token in the requested URL to the Location
-    the response carries.
+    the response carries; ``unreachable`` maps a proxy to what leaving through
+    it raises.
     """
     built: list[dict[str, Any]] = []
     routes = hops or {}
@@ -312,6 +318,7 @@ def fake_client(
     class _Client:
         def __init__(self, **kwargs: Any) -> None:
             built.append(kwargs)
+            self.proxy = kwargs["proxy"]
 
         async def __aenter__(self) -> _Client:
             return self
@@ -320,8 +327,9 @@ def fake_client(
             return False
 
         def stream(self, _method: str, url: str) -> _Stream:
-            if error is not None:
-                raise error
+            failure = error or (unreachable or {}).get(self.proxy)
+            if failure is not None:
+                raise failure
             return _Stream(url)
 
     monkeypatch.setattr(parsing.httpx, "AsyncClient", _Client)
@@ -329,19 +337,23 @@ def fake_client(
 
 
 class CountingEgress:
-    """A ProxySource that also reports how often it was asked."""
+    """An ExitSource that also reports what it was asked for."""
 
-    def __init__(self, url: str | None = PROXY_URL) -> None:
-        self.url = url
-        self.calls = 0
+    def __init__(self, *exits: str | None) -> None:
+        self.exits = list(exits) or [PROXY_URL]
+        self.asked: list[tuple[Platform, str | None]] = []
 
-    async def __call__(self) -> str | None:
-        self.calls += 1
-        return self.url
+    @property
+    def calls(self) -> int:
+        return len(self.asked)
+
+    async def __call__(self, platform: Platform, identity_id: str | None) -> list[str | None]:
+        self.asked.append((platform, identity_id))
+        return self.exits
 
 
 class TestEgress:
-    """Doc 08: the hop leaves through the pool, never through this host.
+    """Doc 08: the hop leaves from where the platform's own requests leave.
 
     It runs before an identity is chosen, so no layer below can make that
     guarantee on its behalf.
@@ -403,8 +415,130 @@ class TestEgress:
         assert "s3cr3t" not in str(raised.value)
         assert "s3cr3t" not in str(raised.value.details)
 
+    @pytest.mark.parametrize(
+        ("link", "platform"),
+        [
+            (SHORT_LINK, Platform.DOUYIN),
+            ("https://v.amemv.com/abc123/", Platform.DOUYIN),
+            (TIKTOK_SHORT_LINK, Platform.TIKTOK),
+            ("https://www.tiktok.com/t/ZTabc123/", Platform.TIKTOK),
+        ],
+    )
+    async def test_the_exit_is_asked_for_by_the_short_links_platform(
+        self, monkeypatch, link, platform
+    ):
+        """The host settles it before any hop is taken."""
+        fake_client(monkeypatch, {"abc123": DOUYIN_VIDEO, "ZTabc123": TIKTOK_VIDEO})
+        egress = CountingEgress()
 
-def a_worker(egress: parsing.ProxySource | None = None) -> TaskWorker:
+        await parsing.egress_fetcher(egress)(link)
+
+        assert egress.asked == [(platform, None)]
+
+    async def test_a_url_on_no_platform_is_refused_before_an_exit_is_looked_up(self, monkeypatch):
+        built = fake_client(monkeypatch)
+        egress = CountingEgress()
+
+        with pytest.raises(InvalidUrl):
+            await parsing.egress_fetcher(egress)("https://example.com/abc123")
+
+        assert (egress.calls, built) == (0, [])
+
+    async def test_an_operators_extra_host_is_reached_from_the_same_exit(self, monkeypatch):
+        """It belongs to no platform, so it has no exits of its own."""
+        built = fake_client(
+            monkeypatch, {"abc123": "https://cdn.example.com/r/1", "cdn.example": DOUYIN_VIDEO}
+        )
+        egress = CountingEgress()
+        hosts = frozenset({"cdn.example.com"})
+
+        await plan(SHORT_LINK, parsing.egress_fetcher(egress, extra_hosts=hosts), extra_hosts=hosts)
+
+        assert [call["proxy"] for call in built] == [PROXY_URL] * 3
+        assert egress.calls == 1
+
+    async def test_a_chain_that_changes_platform_changes_exit(self, monkeypatch):
+        """TikTok must not see the address only Douyin's requests use."""
+        built = fake_client(monkeypatch, {"abc123": TIKTOK_VIDEO})
+        exits = {Platform.DOUYIN: [None], Platform.TIKTOK: [PROXY_URL]}
+
+        async def egress(platform: Platform, _identity_id: str | None) -> list[str | None]:
+            return exits[platform]
+
+        await plan(SHORT_LINK, parsing.egress_fetcher(egress))
+
+        assert [call["proxy"] for call in built] == [None, PROXY_URL]
+
+
+class TestTryingAnotherExit:
+    """A request that never left is safe to send from the platform's next exit."""
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            httpx.ConnectError("EndOfStream"),
+            httpx.ConnectTimeout("timed out"),
+            httpx.ProxyError("403 Forbidden"),
+            ValueError("Unknown scheme for proxy URL"),
+        ],
+        ids=lambda error: type(error).__name__,
+    )
+    async def test_an_exit_that_cannot_connect_gives_way_to_the_next(self, monkeypatch, error):
+        built = fake_client(
+            monkeypatch, {"abc123": DOUYIN_VIDEO}, unreachable={"http://a.example:1": error}
+        )
+        egress = CountingEgress("http://a.example:1", "http://b.example:2")
+
+        endpoint, _ = await plan(SHORT_LINK, parsing.egress_fetcher(egress))
+
+        assert endpoint == "douyin.content_detail"
+        # The rest of the chain stays on the exit that worked.
+        assert [call["proxy"] for call in built] == [
+            "http://a.example:1",
+            "http://b.example:2",
+            "http://b.example:2",
+        ]
+        assert egress.calls == 1
+
+    async def test_a_request_that_may_have_arrived_is_not_repeated(self, monkeypatch):
+        """Asking for one share code from two exits ties the two together."""
+        built = fake_client(
+            monkeypatch, unreachable={"http://a.example:1": httpx.ReadTimeout("no answer")}
+        )
+        egress = CountingEgress("http://a.example:1", "http://b.example:2")
+
+        with pytest.raises(Internal):
+            await plan(SHORT_LINK, parsing.egress_fetcher(egress))
+
+        assert len(built) == 1
+
+    async def test_a_later_hop_never_changes_exit(self, monkeypatch):
+        """The platform has already seen this link from the first one."""
+        failing = fake_client(monkeypatch, {"abc123": DOUYIN_VIDEO})
+        egress = CountingEgress("http://a.example:1", "http://b.example:2")
+        fetcher = parsing.egress_fetcher(egress)
+        assert await fetcher(SHORT_LINK) == DOUYIN_VIDEO
+        assert len(failing) == 1
+
+        built = fake_client(monkeypatch, error=httpx.ConnectError("refused"))
+        with pytest.raises(Internal):
+            await fetcher(DOUYIN_VIDEO)
+
+        assert [call["proxy"] for call in built] == ["http://a.example:1"]
+
+    async def test_every_exit_failing_reports_the_expansion_and_stops(self, monkeypatch):
+        built = fake_client(monkeypatch, error=httpx.ConnectError(f"via {PROXY_URL}"))
+        egress = CountingEgress("http://a.example:1", PROXY_URL)
+
+        with pytest.raises(Internal) as raised:
+            await plan(SHORT_LINK, parsing.egress_fetcher(egress))
+
+        assert raised.value.details["reason"] == "expand_failed"
+        assert "s3cr3t" not in str(raised.value)
+        assert len(built) == 2
+
+
+def a_worker(egress: parsing.ExitSource | None = None) -> TaskWorker:
     """A worker holding only the parts endpoint resolution touches."""
     return TaskWorker(
         fetch=None,  # type: ignore[arg-type]
@@ -605,13 +739,29 @@ def a_proxy(url: str, *, cipher: Cipher, healthy: bool = True) -> Proxy:
 
 
 class FakeSession:
-    """Answers ``ProxyRepository.list_all`` with a fixed set of rows."""
+    """Answers the two queries behind an exit with fixed rows, and counts them.
 
-    def __init__(self, rows: list[Proxy]) -> None:
-        self.rows = rows
+    ``identities`` is what ``IdentityRepository.list_exits`` reads, ``proxies``
+    what ``ProxyRepository.list_all`` does.
+    """
+
+    def __init__(
+        self,
+        identities: list[IdentityExit] | None = None,
+        *,
+        proxies: list[Proxy] | None = None,
+    ) -> None:
+        self.identities = identities or []
+        self.proxies = proxies or []
+        self.queries = 0
+
+    async def execute(self, _statement: Any) -> Any:
+        self.queries += 1
+        return SimpleNamespace(all=lambda: list(self.identities))
 
     async def scalars(self, _statement: Any) -> Any:
-        return SimpleNamespace(all=lambda: list(self.rows))
+        self.queries += 1
+        return SimpleNamespace(all=lambda: list(self.proxies))
 
 
 def session_factory_for(session: FakeSession) -> Any:
@@ -622,61 +772,204 @@ def session_factory_for(session: FakeSession) -> Any:
     return factory
 
 
-class TestPickEgress:
+def an_identity(
+    proxy: Proxy | None = None,
+    *,
+    state: IdentityState = IdentityState.ACTIVE,
+    in_rotation: bool = True,
+) -> IdentityExit:
+    """Where one identity's requests leave from; no proxy is the host itself."""
+    return IdentityExit(uuid.uuid4(), state.value, in_rotation, proxy)
+
+
+class TestPlatformExits:
+    """The hop may only leave from an exit the platform's requests already use."""
+
     cipher = Cipher(SECRET_KEY)
 
-    async def test_it_rotates_over_the_healthy_proxies(self):
+    def proxy(self, name: str, *, healthy: bool = True, cipher: Cipher | None = None) -> Proxy:
+        return a_proxy(f"http://{name}.example:1", cipher=cipher or self.cipher, healthy=healthy)
+
+    async def exits(
+        self, session: FakeSession, *, identity_id: str | None = None
+    ) -> list[str | None]:
+        return list(
+            await parsing.platform_exits(
+                session, self.cipher, Platform.DOUYIN, identity_id=identity_id
+            )
+        )
+
+    async def test_unbound_identities_expand_from_the_host_whatever_the_proxies(self):
+        """Issue #855: three healthy proxies that cannot reach Douyin, and eight
+        Douyin identities fetching directly. Every short link was sent to a proxy."""
+        session = FakeSession(
+            [an_identity() for _ in range(8)],
+            proxies=[self.proxy(name) for name in ("a", "b", "c")],
+        )
+
+        for _ in range(20):
+            assert await self.exits(session) == [None]
+
+    async def test_bound_identities_never_expand_from_the_host(self):
+        bound = [an_identity(self.proxy("a")), an_identity(self.proxy("b"))]
+        session = FakeSession(bound, proxies=[self.proxy("unused")])
+
+        for _ in range(20):
+            assert sorted(await self.exits(session)) == [
+                "http://a.example:1",
+                "http://b.example:1",
+            ]
+
+    async def test_a_mixed_pool_leaves_from_either_and_tries_each_once(self):
+        """Drawn by identity, as rotation is: seven of eight sit on one exit."""
+        shared = self.proxy("a")
+        session = FakeSession([an_identity(shared) for _ in range(7)] + [an_identity()])
+
+        first = []
+        for _ in range(200):
+            exits = await self.exits(session)
+            assert sorted(exits, key=str) == [None, "http://a.example:1"]
+            first.append(exits[0])
+
+        assert set(first) == {None, "http://a.example:1"}
+        assert first.count(None) < 100
+
+    async def test_no_more_exits_than_one_fetch_would_try(self):
+        session = FakeSession([an_identity(self.proxy(f"p{n}")) for n in range(10)])
+
+        assert len(await self.exits(session)) == parsing.EXPAND_MAX_EXITS
+
+    async def test_an_unhealthy_proxy_is_never_chosen(self):
+        session = FakeSession(
+            [an_identity(self.proxy("down", healthy=False)), an_identity(self.proxy("up"))]
+        )
+
+        for _ in range(20):
+            assert await self.exits(session) == ["http://up.example:1"]
+
+    async def test_every_bound_proxy_down_leaves_no_exit_rather_than_a_new_one(self):
+        """Not the host, and not a healthy proxy no identity of the platform uses."""
+        session = FakeSession(
+            [an_identity(self.proxy("down", healthy=False))], proxies=[self.proxy("unused")]
+        )
+
+        assert await self.exits(session) == []
+
+    async def test_a_proxy_from_another_secret_key_is_skipped(self):
+        stale = Cipher("a-different-secret-key-0123456789abcdef")
+        session = FakeSession(
+            [an_identity(self.proxy("stale", cipher=stale)), an_identity(self.proxy("ok"))]
+        )
+
+        for _ in range(20):
+            assert await self.exits(session) == ["http://ok.example:1"]
+
+    async def test_an_identity_out_of_rotation_does_not_lend_its_exit(self):
+        """An account kept for the requests that name it stays off the rest."""
+        session = FakeSession([an_identity(in_rotation=False), an_identity(self.proxy("guest"))])
+
+        for _ in range(20):
+            assert await self.exits(session) == ["http://guest.example:1"]
+
+    async def test_a_resting_identitys_exit_is_used_only_when_none_is_ready(self):
+        resting = an_identity(state=IdentityState.COOLING)
+        ready = an_identity(self.proxy("ready"), state=IdentityState.DEGRADED)
+
+        for _ in range(20):
+            assert await self.exits(FakeSession([resting, ready])) == ["http://ready.example:1"]
+        assert await self.exits(FakeSession([resting])) == [None]
+
+    async def test_a_pinned_identity_answers_with_its_own_exit(self):
+        """The request can only leave from there, so the hop does too."""
+        reserved = an_identity(self.proxy("own"), in_rotation=False, state=IdentityState.COOLING)
+        session = FakeSession([reserved, an_identity(), an_identity(self.proxy("guest"))])
+
+        for _ in range(20):
+            assert await self.exits(session, identity_id=str(reserved.identity_id)) == [
+                "http://own.example:1"
+            ]
+
+    async def test_a_pin_on_another_platform_expands_as_if_unpinned(self):
+        """The scheduler refuses the pair by name, which says more than this could."""
+        session = FakeSession([an_identity(self.proxy("a"))])
+
+        assert await self.exits(session, identity_id=str(uuid.uuid4())) == ["http://a.example:1"]
+
+    async def test_the_usual_answer_costs_one_query(self):
+        session = FakeSession([an_identity()])
+
+        await self.exits(session)
+
+        assert session.queries == 1
+
+
+class TestExitsBeforeAnyIdentity:
+    """A platform nobody has minted for has shown nothing yet."""
+
+    cipher = Cipher(SECRET_KEY)
+
+    async def exits(self, *proxies: Proxy) -> list[str | None]:
+        session = FakeSession(proxies=list(proxies))
+        return list(await parsing.platform_exits(session, self.cipher, Platform.DOUYIN))
+
+    async def test_no_proxies_configured_expands_directly(self):
+        """The host is the only exit there is, and the one a mint would use."""
+        assert await self.exits() == [None]
+
+    async def test_it_rotates_over_the_healthy_proxies_and_never_the_host(self):
         """A single expander address would be a fingerprint of its own.
 
         Twenty draws over two proxies: all-same is a one-in-half-a-million
         coincidence, which is a fair price for catching a fixed choice.
         """
-        rows = [a_proxy("http://a.example:1", cipher=self.cipher)]
-        rows.append(a_proxy("http://b.example:2", cipher=self.cipher))
-        session = FakeSession(rows)
+        rows = [
+            a_proxy("http://a.example:1", cipher=self.cipher),
+            a_proxy("http://b.example:2", cipher=self.cipher),
+            a_proxy("http://down.example:3", cipher=self.cipher, healthy=False),
+        ]
 
-        seen = {await parsing.pick_egress(session, self.cipher) for _ in range(20)}
+        draws = [await self.exits(*rows) for _ in range(20)]
 
-        assert seen == {"http://a.example:1", "http://b.example:2"}
+        assert {draw[0] for draw in draws} == {"http://a.example:1", "http://b.example:2"}
+        assert all(len(draw) == 2 for draw in draws)
 
-    async def test_an_unhealthy_proxy_is_never_chosen(self):
-        session = FakeSession(
-            [
-                a_proxy("http://down.example:1", cipher=self.cipher, healthy=False),
-                a_proxy("http://up.example:2", cipher=self.cipher),
-            ]
-        )
+    async def test_every_proxy_down_leaves_no_exit_rather_than_the_host(self):
+        assert await self.exits(a_proxy(PROXY_URL, cipher=self.cipher, healthy=False)) == []
 
-        for _ in range(20):
-            assert await parsing.pick_egress(session, self.cipher) == "http://up.example:2"
 
-    async def test_no_proxies_configured_expands_directly(self):
-        """Nothing to hide behind and nothing to give away: the fetch is direct too."""
-        assert await parsing.pick_egress(FakeSession([]), self.cipher) is None
+class TestPoolEgress:
+    cipher = Cipher(SECRET_KEY)
 
-    async def test_every_proxy_down_is_refused_rather_than_leaked(self):
-        session = FakeSession([a_proxy(PROXY_URL, cipher=self.cipher, healthy=False)])
-
-        with pytest.raises(IdentityPoolExhausted) as raised:
-            await parsing.pick_egress(session, self.cipher)
-
-        assert raised.value.retry_after
-        assert "s3cr3t" not in str(raised.value)
-
-    async def test_a_proxy_from_another_secret_key_is_skipped(self):
-        stale = Cipher("a-different-secret-key-0123456789abcdef")
-        session = FakeSession(
-            [
-                a_proxy("http://stale.example:1", cipher=stale),
-                a_proxy(PROXY_URL, cipher=self.cipher),
-            ]
-        )
-
-        for _ in range(20):
-            assert await parsing.pick_egress(session, self.cipher) == PROXY_URL
-
-    async def test_the_pool_egress_opens_its_own_session(self):
-        session = FakeSession([a_proxy(PROXY_URL, cipher=self.cipher)])
+    async def test_it_opens_its_own_session(self):
+        session = FakeSession([an_identity(a_proxy(PROXY_URL, cipher=self.cipher))])
         egress = parsing.PoolEgress(self.cipher, session_factory=session_factory_for(session))
 
-        assert await egress() == PROXY_URL
+        assert await egress(Platform.DOUYIN, None) == [PROXY_URL]
+
+    async def test_having_no_exit_is_refused_rather_than_leaked(self, monkeypatch):
+        built = fake_client(monkeypatch, {"abc123": DOUYIN_VIDEO})
+        down = a_proxy(PROXY_URL, cipher=self.cipher, healthy=False)
+        session = FakeSession([an_identity(down)])
+        egress = parsing.PoolEgress(self.cipher, session_factory=session_factory_for(session))
+
+        with pytest.raises(IdentityPoolExhausted) as raised:
+            await plan(SHORT_LINK, parsing.egress_fetcher(egress))
+
+        assert raised.value.retry_after
+        assert raised.value.details == {"reason": "no_healthy_egress", "platform": "douyin"}
+        assert built == []
+
+    async def test_a_direct_pool_beside_proxies_expands_the_link(self, monkeypatch):
+        """Issue #855 end to end: proxies that refuse Douyin, identities that do not use them."""
+        built = fake_client(
+            monkeypatch,
+            {"abc123": DOUYIN_VIDEO},
+            unreachable={PROXY_URL: httpx.ConnectError("EndOfStream")},
+        )
+        session = FakeSession([an_identity()], proxies=[a_proxy(PROXY_URL, cipher=self.cipher)])
+        egress = parsing.PoolEgress(self.cipher, session_factory=session_factory_for(session))
+
+        endpoint, _ = await a_worker(egress)._resolve_endpoint(a_parse_run(SHORT_LINK))
+
+        assert endpoint == "douyin.content_detail"
+        assert {call["proxy"] for call in built} == {None}

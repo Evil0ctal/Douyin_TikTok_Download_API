@@ -934,6 +934,74 @@ class TestTargets:
         assert target.endpoint.endswith(target.capability.value)
 
 
+class TestFetchShortLink:
+    """`dtk fetch` followed every short link from this host unless told not to,
+    so a pool that lives behind proxies had the host's address shown for it."""
+
+    @pytest.fixture
+    def left_from(self, monkeypatch: pytest.MonkeyPatch) -> list[str | None]:
+        """The proxy of every hop taken. The hop then fails, which ends the command."""
+        import httpx
+
+        proxies: list[str | None] = []
+
+        def refuse(**kwargs: Any) -> Any:
+            proxies.append(kwargs["proxy"])
+            raise httpx.ConnectError("refused")
+
+        monkeypatch.setattr(httpx, "AsyncClient", refuse)
+        return proxies
+
+    def install_pool(self, monkeypatch: pytest.MonkeyPatch, *urls: str | None) -> None:
+        """One active identity behind each of ``urls``."""
+        from dtk.db.repositories import IdentityExit
+
+        def exit_behind(url: str | None) -> IdentityExit:
+            key = uuid.uuid4()
+            proxy = url and Proxy(
+                id=key,
+                url_encrypted=Cipher(TEST_SECRET).encrypt(url, aad=str(key)),
+                healthy=True,
+            )
+            return IdentityExit(uuid.uuid4(), IdentityState.ACTIVE.value, True, proxy or None)
+
+        class PoolSession(FakeSession):
+            async def execute(self, _statement: Any) -> Any:
+                return FakeScalars([exit_behind(url) for url in urls])
+
+        install_context(monkeypatch, PoolSession())
+
+    @pytest.mark.parametrize("bound_to", [PROXY_URL, None], ids=["proxied", "direct"])
+    def test_it_leaves_from_the_platforms_own_exit(
+        self,
+        runner: CliRunner,
+        monkeypatch: pytest.MonkeyPatch,
+        left_from: list[str | None],
+        bound_to: str | None,
+    ) -> None:
+        self.install_pool(monkeypatch, bound_to)
+
+        result = runner.invoke(app, ["fetch", "https://v.douyin.com/abc123/"])
+
+        assert result.exit_code != 0
+        assert left_from == [bound_to]
+        assert "hunter2" not in result.output
+
+    def test_an_explicit_proxy_wins(
+        self,
+        runner: CliRunner,
+        monkeypatch: pytest.MonkeyPatch,
+        left_from: list[str | None],
+    ) -> None:
+        self.install_pool(monkeypatch, PROXY_URL)
+
+        runner.invoke(
+            app, ["fetch", "https://v.douyin.com/abc123/", "--proxy", "http://mine.example:1"]
+        )
+
+        assert left_from == ["http://mine.example:1"]
+
+
 # ---------------------------------------------------------------------------
 # the runtime seam
 # ---------------------------------------------------------------------------

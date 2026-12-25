@@ -29,7 +29,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, NamedTuple
 
 from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -311,6 +311,17 @@ class ProxyRepository(Repository):
         return affected(await self.session.execute(stmt)) == 1
 
 
+class IdentityExit(NamedTuple):
+    """Where one identity's requests leave from; see ``list_exits``."""
+
+    identity_id: uuid.UUID
+    state: str
+    #: Not restricted to some endpoints, nor kept for requests that name it.
+    in_rotation: bool
+    #: None is the host's own address.
+    proxy: Proxy | None
+
+
 class IdentityRepository(Repository):
     """The identity pool.
 
@@ -370,6 +381,22 @@ class IdentityRepository(Repository):
         if limit is not None:
             stmt = stmt.limit(limit)
         return (await self.session.scalars(stmt)).all()
+
+    async def list_exits(self, platform: Platform) -> Sequence[IdentityExit]:
+        """The exit behind each identity of ``platform`` that is not retired.
+
+        One query, and columns rather than whole rows: a short link is waiting
+        on this, and it has no use for the cookie jars.
+        """
+        stmt = (
+            select(Identity.id, Identity.state, Identity.rotation_endpoints.is_(None), Proxy)
+            .outerjoin(Proxy, Identity.proxy_id == Proxy.id)
+            .where(
+                Identity.platform == platform.value,
+                Identity.state != IdentityState.RETIRED.value,
+            )
+        )
+        return [IdentityExit(*row) for row in (await self.session.execute(stmt)).all()]
 
     async def list_by_proxy(self, proxy_id: uuid.UUID) -> Sequence[Identity]:
         stmt = select(Identity).where(
@@ -788,6 +815,7 @@ __all__ = [
     "AuditRepository",
     "ContentSnapshotRepository",
     "IdentityEventRepository",
+    "IdentityExit",
     "IdentityRepository",
     "ProxyRepository",
     "RequestLogRepository",

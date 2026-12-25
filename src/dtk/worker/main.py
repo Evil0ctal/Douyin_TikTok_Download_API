@@ -302,7 +302,7 @@ class TaskWorker:
         config: Callable[[], Config] | Config,
         options: WorkerOptions | None = None,
         session_factory: SessionFactory = session_scope,
-        egress: parsing.ProxySource | None = None,
+        egress: parsing.ExitSource | None = None,
         operations: OperationRunner | None = None,
     ) -> None:
         self._fetch = fetch
@@ -318,7 +318,7 @@ class TaskWorker:
         # "parse" or as the url= of an endpoint that names itself. Only those
         # hops use it, and a worker built without one refuses to expand rather
         # than falling back to this host's own address - see dtk.worker.parsing.
-        self._egress: parsing.ProxySource = egress or parsing.no_egress
+        self._egress: parsing.ExitSource = egress or parsing.no_egress
         self._stop = asyncio.Event()
         self._gate = asyncio.Semaphore(self._options.concurrency)
         self._inflight: set[asyncio.Task[None]] = set()

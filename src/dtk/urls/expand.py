@@ -13,10 +13,9 @@ one request without following redirects and returns the ``Location`` header, or
 loop detection, host re-validation, canonicalization - is ordinary logic that
 tests drive with a dictionary-backed fake.
 
-The transport layer supplies the real implementation, because a short link must
-be followed through the same identity-bound proxy as any other outbound request
-(doc 08: "all outbound requests must go through the identity's proxy"). This
-module never opens a connection itself.
+The worker supplies the real implementation (:mod:`dtk.worker.parsing`), because
+a short link must be followed from an exit the platform's identities use, like
+any other outbound request. This module never opens a connection itself.
 """
 
 from __future__ import annotations

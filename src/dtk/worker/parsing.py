@@ -10,17 +10,17 @@ Expansion is the security-sensitive half, and in two ways. A short link cannot
 be validated before it is followed - that is the whole point of it - so the
 target is checked against the allowlist after every hop, never before, and the
 hop count is bounded. It is also an outbound request like any other, so it
-leaves through an egress from the proxy pool: expanding from this host's own
-address and then fetching the content through a proxy hands the platform both
-addresses *and* the fact that they belong together, which is precisely the
-correlation the pool exists to prevent. See docs/design/08-security.md and
+leaves from where the platform's own requests leave: expanding from one address
+and then fetching the content from another hands the platform both addresses
+*and* the fact that they belong together, which is precisely the correlation the
+pool exists to prevent. See docs/design/08-security.md and
 docs/design/02-identity-pool.md.
 """
 
 from __future__ import annotations
 
 import random
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, Final
 
 import httpx
@@ -28,6 +28,7 @@ import httpx
 from dtk.core.crypto import Cipher
 from dtk.core.db import session_scope
 from dtk.core.errors import (
+    DtkError,
     IdentityPoolExhausted,
     Internal,
     InvalidParam,
@@ -38,12 +39,13 @@ from dtk.core.errors import (
 from dtk.core.logging import get_logger
 from dtk.core.types import Platform
 from dtk.db.models import Proxy
-from dtk.db.repositories import ProxyRepository
+from dtk.db.repositories import SCHEDULABLE_STATES, IdentityRepository, ProxyRepository
 from dtk.urls import (
     MAX_REDIRECTS,
     RedirectFetcher,
     ResourceKind,
     UrlKind,
+    identify,
     is_allowed_host,
     resolve,
 )
@@ -58,6 +60,11 @@ EXPAND_TIMEOUT_SECONDS = 10.0
 #: honestly change.
 EXPAND_RETRY_AFTER_SECONDS = 300
 
+#: How many exits one short link may be tried from. The number of identities one
+#: fetch may try (``dtk.services.fetch.MAX_TRANSPORT_ATTEMPTS``), so a link gives
+#: up no sooner than the request it leads to would.
+EXPAND_MAX_EXITS: Final = 3
+
 #: The expansion hop carries no cookie and no signature, so the User-Agent is
 #: the only thing the shortener has to go on. ``python-httpx/x.y`` is both a
 #: giveaway and a reason to be answered differently than a phone would be.
@@ -71,9 +78,15 @@ EXPAND_HEADERS: Final[dict[str, str]] = {
 #: Statuses that mean "there is another hop". Anything else settles the chain.
 _REDIRECT_STATUSES: Final = frozenset({301, 302, 303, 307, 308})
 
-#: Yields the proxy URL one expansion leaves from, or ``None`` for the direct
-#: egress. Async because the answer comes from the database.
-ProxySource = Callable[[], Awaitable[str | None]]
+#: What a hop raises when the request never went out: no connection, a proxy that
+#: refused the tunnel, or a proxy URL httpx will not take (the ValueError).
+_NEVER_SENT: Final = (httpx.ConnectError, httpx.ConnectTimeout, httpx.ProxyError, ValueError)
+
+#: Yields the proxy URLs one expansion may leave from, in the order to try them,
+#: with ``None`` for the host's own address; empty when there is no exit to use.
+#: Asked with the platform of the link and the identity the caller pinned, if
+#: any. Async because the answer comes from the database.
+ExitSource = Callable[[Platform, str | None], Awaitable[Sequence[str | None]]]
 
 #: Resource kinds that map onto a P0 endpoint. Everything else is refused with a
 #: code the caller can act on rather than a generic failure.
@@ -178,67 +191,114 @@ def redirect_fetcher(
 
 
 def egress_fetcher(
-    egress: ProxySource,
+    egress: ExitSource,
     *,
+    identity_id: str | None = None,
     timeout: float = EXPAND_TIMEOUT_SECONDS,
     extra_hosts: frozenset[str] = frozenset(),
 ) -> RedirectFetcher:
-    """A fetcher that binds itself to one pool egress on its first hop.
+    """A fetcher that binds itself to one of the platform's exits on its first hop.
 
     Once per link rather than once per hop: a chain whose hops leave from two
     different exits is a correlation we would be creating ourselves. Lazily,
     because most parses are of a full URL that never takes a hop at all, and the
     lookup behind ``egress`` is a database round trip that has no business on
     that path.
+
+    An exit that cannot connect gives way to the platform's next one, because a
+    healthy proxy is only one that reached the prober's target: it may have no
+    route to this platform. Only while nothing has been sent, though - once the
+    platform may have seen the link, asking again from a second exit is that same
+    correlation.
+
+    ``identity_id`` is the identity the caller pinned the request to.
     """
     bound: RedirectFetcher | None = None
+    bound_for: Platform | None = None
 
     async def fetch(url: str) -> str | None:
-        nonlocal bound
-        if bound is None:
-            bound = redirect_fetcher(
-                proxy_url=await egress(), timeout=timeout, extra_hosts=extra_hosts
+        nonlocal bound, bound_for
+        platform = identify(url, extra_hosts=extra_hosts).platform
+        # An operator's extra host belongs to no platform and has no exits of its
+        # own. Another platform does, and must not be shown this one's.
+        if bound is not None and platform in (None, bound_for):
+            return await bound(url)
+        if platform is None:
+            raise InvalidUrl(
+                "the link points outside the supported platforms",
+                details={"url": url},
             )
-        return await bound(url)
+
+        unreachable: DtkError | None = None
+        for proxy_url in await egress(platform, identity_id):
+            candidate = redirect_fetcher(
+                proxy_url=proxy_url, timeout=timeout, extra_hosts=extra_hosts
+            )
+            try:
+                location = await candidate(url)
+            except DtkError as exc:
+                if not isinstance(exc.__cause__, _NEVER_SENT):
+                    raise
+                unreachable = exc
+                continue
+            bound, bound_for = candidate, platform
+            return location
+        raise unreachable or IdentityPoolExhausted(
+            "no healthy proxy is available to expand the link",
+            retry_after=EXPAND_RETRY_AFTER_SECONDS,
+            details={"reason": "no_healthy_egress", "platform": platform.value},
+        )
 
     return fetch
 
 
-async def pick_egress(session: Any, cipher: Cipher) -> str | None:
-    """Choose the exit address one expansion leaves from.
+async def platform_exits(
+    session: Any, cipher: Cipher, platform: Platform, *, identity_id: str | None = None
+) -> list[str | None]:
+    """The exits one expansion for ``platform`` may leave from, in random order.
 
-    A healthy proxy at random, and deliberately not a leased identity: the hop
-    happens before the endpoint - and therefore the platform, the token bucket
-    and the identity - is known, so a lease taken here would spend a real
-    request's quota, cool a real identity when the shortener is slow, and add
-    the scheduler's wait to the latency of every short-link parse. This request
-    carries no cookie to protect. It needs an address, nothing more.
+    Those its identities already have: the proxy each is bound to, or this
+    host's address for one bound to none. Any healthy proxy used to do, and a
+    pool whose Douyin identities fetch directly sent every Douyin link through
+    proxies that could not reach Douyin (#855).
 
-    A deployment with no proxies at all expands directly, because that is where
-    its fetches go too; doc 02 already warns what running without proxies costs.
-    Proxies that exist but are all unhealthy are refused instead, since falling
-    back to the host address is the one answer that leaks something new.
+    An exit, and deliberately not a leased identity: which one will serve the
+    request is not known until the link says what it points at, and a lease taken
+    here would spend a real request's quota, cool a real identity when the
+    shortener is slow, and add the scheduler's wait to every short-link parse. A
+    pinned identity is known, and the request can leave from nowhere else.
+
+    Drawn from the identities rotation could use now, falling back to the rest:
+    an account kept for the requests that name it must not have its address tied
+    to everybody else's links. ``pool.<platform>.direct_egress`` is not read - it
+    decides where identities are minted, and an unbound one sends its requests
+    from this host whatever it says.
+
+    A platform with no identity yet gets any healthy proxy, and the host's address
+    only on a deployment with no proxies at all. Empty means every exit is a proxy
+    that is down: neither the host nor some other proxy may stand in, since the
+    platform has not been shown either.
     """
-    # The whole table, not just the healthy rows: "no proxies configured" and
-    # "every proxy is down" need different answers, and telling them apart with
-    # a second query would be a second round trip on the latency path.
-    rows = list(await ProxyRepository(session).list_all())
+    exits = await IdentityRepository(session).list_exits(platform)
+    exits = [e for e in exits if str(e.identity_id) == identity_id] or exits
+    exits = [e for e in exits if e.in_rotation] or exits
+    exits = [e for e in exits if e.state in SCHEDULABLE_STATES] or exits
+    # One entry per identity, so an exit is drawn as often as rotation uses it.
+    rows: list[Proxy | None] = [e.proxy for e in exits]
     if not rows:
-        return None
+        rows = list(await ProxyRepository(session).list_all()) or [None]
+    random.shuffle(rows)
 
-    healthy = [row for row in rows if row.healthy]
-    random.shuffle(healthy)
-    for row in healthy:
-        url = _decrypt(cipher, row)
-        if url is not None:
-            log.debug("parse.expand_egress", proxy_id=str(row.id))
-            return url
-
-    raise IdentityPoolExhausted(
-        "no healthy proxy is available to expand the link",
-        retry_after=EXPAND_RETRY_AFTER_SECONDS,
-        details={"reason": "no_healthy_egress"},
-    )
+    urls: list[str | None] = []
+    for row in {row.id if row else None: row for row in rows}.values():
+        if len(urls) == EXPAND_MAX_EXITS:
+            break
+        if row is None:
+            urls.append(None)
+        elif row.healthy and (url := _decrypt(cipher, row)) is not None:
+            urls.append(url)
+    log.debug("parse.expand_exits", platform=platform.value, exits=len(urls), direct=None in urls)
+    return urls
 
 
 def _decrypt(cipher: Cipher, row: Proxy) -> str | None:
@@ -252,7 +312,7 @@ def _decrypt(cipher: Cipher, row: Proxy) -> str | None:
 
 
 class PoolEgress:
-    """:data:`ProxySource` over the proxies table, with its own session.
+    """:data:`ExitSource` over the identity pool, with its own session.
 
     The worker resolves the endpoint before it opens the session the fetch runs
     in, so this one cannot borrow it.
@@ -266,17 +326,17 @@ class PoolEgress:
         self._cipher = cipher
         self._session_factory = session_factory
 
-    async def __call__(self) -> str | None:
+    async def __call__(self, platform: Platform, identity_id: str | None) -> list[str | None]:
         async with self._session_factory() as session:
-            return await pick_egress(session, self._cipher)
+            return await platform_exits(session, self._cipher, platform, identity_id=identity_id)
 
 
-async def no_egress() -> str | None:
-    """The default :data:`ProxySource`: refuse rather than leave from the host.
+async def no_egress(_platform: Platform, _identity_id: str | None) -> list[str | None]:
+    """The default :data:`ExitSource`: refuse rather than leave from the host.
 
     A worker assembled without an egress still parses full URLs, since those
     take no hop. Only a short link reaches here, and answering it from this
-    host's public address is the leak the module docstring is about, so the
+    host's public address may be the leak the module docstring is about, so the
     wiring mistake is reported instead of quietly worked around.
     """
     raise NotConfigured(
@@ -386,7 +446,7 @@ async def complete(
     The content routes accept ``url`` in place of an id, and a short link gives
     up its id only by being followed - a network call the API does not make. So
     the route forwards the link with the id left empty, and the expansion
-    happens here, through the same pool egress as :func:`plan`.
+    happens here, from the same exits as :func:`plan`.
 
     Only ``parse`` used to do this. Every other endpoint reached the registry
     holding a ``url`` it drops as an envelope parameter, and
@@ -466,17 +526,18 @@ async def complete(
 
 __all__ = [
     "EXPAND_HEADERS",
+    "EXPAND_MAX_EXITS",
     "EXPAND_RETRY_AFTER_SECONDS",
     "EXPAND_TIMEOUT_SECONDS",
     "LINKED_RESOURCES",
     "NAMED_BY_LINK",
+    "ExitSource",
     "PoolEgress",
-    "ProxySource",
     "complete",
     "egress_fetcher",
     "no_egress",
-    "pick_egress",
     "plan",
+    "platform_exits",
     "redirect_fetcher",
     "resolve_link",
     "to_call",

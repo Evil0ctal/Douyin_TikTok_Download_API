@@ -60,9 +60,9 @@ from dtk.worker import registry
 from dtk.worker.parsing import (
     EXPAND_TIMEOUT_SECONDS,
     LINKED_RESOURCES,
-    ProxySource,
+    ExitSource,
     egress_fetcher,
-    pick_egress,
+    platform_exits,
     redirect_fetcher,
     to_call,
 )
@@ -173,7 +173,7 @@ async def resolve_target(
     text: str,
     *,
     proxy_url: str | None = None,
-    egress: ProxySource | None = None,
+    egress: ExitSource | None = None,
     timeout: float = EXPAND_TIMEOUT_SECONDS,
     extra_hosts: frozenset[str] = frozenset(),
 ) -> Target:
@@ -183,15 +183,14 @@ async def resolve_target(
     link may redirect through, and the fetcher is built with the same list so
     both halves of the check agree.
 
-    ``egress`` is the lazy form of ``proxy_url``, resolved only if a hop is
-    actually taken. Most text is a full URL that takes none, and the lookup
-    behind an egress is a database round trip - and one that raises when the
-    pool has no healthy proxy, which would turn "your link needed no
-    expansion" into "no proxy is available".
+    ``proxy_url`` names the exit outright. ``egress`` finds one when there is
+    none, and only if a hop is actually taken: most text is a full URL that
+    takes none, and the lookup is a database round trip. With neither, a hop
+    leaves from this host.
     """
     fetcher = (
         egress_fetcher(egress, timeout=timeout, extra_hosts=extra_hosts)
-        if egress is not None
+        if egress is not None and not proxy_url
         else redirect_fetcher(proxy_url=proxy_url, timeout=timeout, extra_hosts=extra_hosts)
     )
     kind = await resolve(text, fetcher, extra_hosts=extra_hosts)
@@ -421,18 +420,17 @@ async def smoke(
     saying "not ok" would put that decision back on every caller.
     """
     # The expansion hop is an outbound request like any other. Following the
-    # link from this host while the probe itself leaves through a proxy shows
-    # the platform both addresses and that they belong together, so the hop
-    # borrows a pool egress too - see dtk.worker.parsing.pick_egress for why
-    # that is a proxy rather than a lease.
+    # link from one address while the probe itself leaves from another shows
+    # the platform both and that they belong together, so the hop takes an exit
+    # the platform's identities use - see dtk.worker.parsing.platform_exits for
+    # why that is an exit rather than a lease.
     target = await resolve_target(
         url,
-        # Lazily: SMOKE_URLS are full platform URLs that take no hop, and
-        # pick_egress raises when proxies exist but none are healthy. Awaited
+        # Lazily: SMOKE_URLS are full platform URLs that take no hop. Looked up
         # eagerly, a box with dead proxies failed the smoke step - and the last
         # step of the setup wizard - with "no healthy proxy is available to
         # expand the link", which is neither what failed nor what to do about it.
-        egress=lambda: pick_egress(session, cipher),
+        egress=lambda platform, _pin: platform_exits(session, cipher, platform),
         extra_hosts=extra_url_hosts(config),
     )
     call = registry.resolve(target.endpoint, target.params, config)
