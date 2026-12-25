@@ -65,10 +65,12 @@ DOUYIN_FIXTURE_NAMES: tuple[str, ...] = (
     "live_ranking_missing",
 )
 
-#: TikTok's adds the posts under a hashtag, which Douyin serves only to a
-#: signed-in session and no capture of that exists.
+#: TikTok's adds a stub sent in place of a post, and the posts under a hashtag,
+#: which Douyin serves only to a signed-in session and no capture of that exists.
 TIKTOK_FIXTURE_NAMES: tuple[str, ...] = (
     *FIXTURE_NAMES,
+    # A post the platform withholds from a guest: no author, no media (#858).
+    "video_classified",
     "hashtag_posts_page1",
     # And search, which Douyin refuses to a guest.
     "search_posts_page1",

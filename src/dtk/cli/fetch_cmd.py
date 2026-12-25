@@ -18,7 +18,7 @@ import typer
 
 from dtk.cli import output, runtime
 from dtk.core.config import extra_url_hosts
-from dtk.core.errors import DtkError, UpstreamChanged
+from dtk.core.errors import DtkError, IdentityLoginRequired, UpstreamChanged
 from dtk.core.logging import get_logger
 from dtk.core.types import Outcome
 from dtk.ops import pipeline
@@ -95,12 +95,18 @@ def fetch(
 
         try:
             parsed = call.parse(body)
-        except UpstreamChanged as exc:
+        except (UpstreamChanged, IdentityLoginRequired) as exc:
+            # A withheld post too: which identity asked is in the summary, and
+            # what came in the post's place is what --raw is for.
             return {
                 "summary": summary,
                 "result": None,
                 "raw": body if raw else None,
-                "parse_error": {"code": exc.code.value, "path": exc.path, "message": str(exc)},
+                "parse_error": {
+                    "code": exc.code.value,
+                    "path": exc.path if isinstance(exc, UpstreamChanged) else None,
+                    "message": str(exc),
+                },
             }
         # Archive here too. `dtk fetch` is one of the three entry points doc 01
         # promises share one logic, and it does not run through the worker - so
@@ -142,8 +148,9 @@ def fetch(
 
     if report.get("parse_error"):
         error = report["parse_error"]
+        reason = f"the parser expected {error['path']}" if error["path"] else error["message"]
         output.fail(
-            f"{error['code']}: the parser expected {error['path']}",
+            f"{error['code']}: {reason}",
             hint="re-run with --raw to see what the platform sent instead",
         )
     if report["summary"]["outcome"] != Outcome.OK.value:

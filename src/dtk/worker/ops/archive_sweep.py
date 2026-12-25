@@ -187,8 +187,9 @@ async def _check(
         if exc.code is ErrorCode.NOT_FOUND:
             # The finding, not a failure. This is what "gone" looks like.
             return "deleted", None, False
-        # Risk control, a network fault, a changed payload: none of them say
-        # anything about whether the post exists, so the row is left alone.
+        # Risk control, a network fault, a changed payload, a post withheld from
+        # a guest: none of them say anything about whether the post exists, so
+        # the row is left alone.
         halt = exc.code is ErrorCode.ENDPOINT_CIRCUIT_OPEN
         return None, f"{row.content_id}: {exc.code.value}", halt
     except Exception as exc:  # pragma: no cover - defensive

@@ -1,0 +1,26 @@
+{
+  "extra": {
+    "fatal_item_ids": [],
+    "logid": "20261225000000000000000000000000000001",
+    "now": 1798156800000
+  },
+  "itemInfo": {
+    "itemStruct": {
+      "CategoryType": 120,
+      "ContentClassificationReason": 209007,
+      "createTime": 0,
+      "desc": "",
+      "id": "7100000000000000006",
+      "isContentClassified": true,
+      "penaltyContext": {},
+      "privateItem": false,
+      "secret": false
+    }
+  },
+  "log_pb": {
+    "impr_id": "20261225000000000000000000000000000001"
+  },
+  "statusCode": 0,
+  "status_code": 0,
+  "status_msg": ""
+}

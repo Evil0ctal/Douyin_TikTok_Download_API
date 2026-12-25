@@ -78,6 +78,7 @@ docker compose -p dtk -f docker/compose.yml exec api dtk diagnose \
 | `NOT_FOUND` for a post you can open in a browser | [NOT_FOUND on a post that exists](#not_found-on-a-post-that-exists) |
 | `UPSTREAM_RISK_CONTROL` | [UPSTREAM_RISK_CONTROL](#upstream_risk_control) |
 | An author's newest posts are missing, `IDENTITY_LOGIN_REQUIRED` on the next page | [An author's newest posts are missing, or the next page will not load](#an-authors-newest-posts-are-missing-or-the-next-page-will-not-load) |
+| `IDENTITY_LOGIN_REQUIRED` on one TikTok post | [IDENTITY_LOGIN_REQUIRED on a single TikTok post](#identity_login_required-on-a-single-tiktok-post) |
 | An imported login is never used, while guests do all the work | [An imported login sits idle](#an-imported-login-sits-idle) |
 | `UPSTREAM_UNREACHABLE`, or a proxy was added and nothing changed | [UPSTREAM_UNREACHABLE, and a platform this server cannot reach](#upstream_unreachable-and-a-platform-this-server-cannot-reach) |
 | `SIGNING_FAILED`, or empty responses with no error | [Signature errors and the signing self-check](#signature-errors-and-the-signing-self-check) |
@@ -140,7 +141,7 @@ Read from `src/dtk/core/errors.py`. "Retryable" is what the code itself declares
 | `MEDIA_WITHHELD` | 403 | no | A TikTok Shop video: TikTok's web API gives out no media for it, to a guest or a signed-in account. Its details still parse; importing a login does not help |
 | `RATE_LIMITED` | 429 | yes | Abuse protection tripped. Also what a login lockout returns |
 | `IDENTITY_POOL_EXHAUSTED` | 503 | yes | No identity could be leased in time |
-| `IDENTITY_LOGIN_REQUIRED` | 503 | no | The request needs a logged-in identity and rotation has none - see below for [a Douyin author's posts](#an-authors-newest-posts-are-missing-or-the-next-page-will-not-load) |
+| `IDENTITY_LOGIN_REQUIRED` | 503 | no | The request needs a logged-in identity and rotation has none - see below for [a Douyin author's posts](#an-authors-newest-posts-are-missing-or-the-next-page-will-not-load) - or TikTok withheld [a single post](#identity_login_required-on-a-single-tiktok-post) from the identity that asked |
 | `ENDPOINT_CIRCUIT_OPEN` | 503 | yes | The endpoint is paused after failures across several identities |
 | `UPSTREAM_RISK_CONTROL` | 502 | yes | The platform refused this identity; it has been cooled |
 | `UPSTREAM_CHANGED` | 502 | no | The platform response no longer matches what the parser expects. `details.path` names the field |
@@ -688,6 +689,32 @@ If `details.cooling` is above zero you already have one and it is resting: wait,
 or open its drawer and **Check the login** - a lapsed session is refused like a
 guest. A logged-in account paged fast through many authors gets refused too;
 slow down, or add accounts.
+
+---
+
+## IDENTITY_LOGIN_REQUIRED on a single TikTok post
+
+**Symptom.** One TikTok post answers `IDENTITY_LOGIN_REQUIRED` (503) with
+`details.cause: classified_content`. Earlier builds reported `UPSTREAM_CHANGED`
+at `itemInfo.itemStruct.author`.
+
+**What it means.** TikTok marks the post as classified and sent only an id and
+flags in its place: no author, no media, no counts. A guest is answered that
+way; a signed-in identity may be given the post. TikTok states the reason only
+as a number, and what it stands for is not known. The answer does not mean the
+post is gone: no identity is cooled for it, and an archived copy is not marked
+deleted. Lists leave such a post out, and a page holding nothing else answers
+this error.
+
+**Fix.** Read `details.authenticated`. `false`: a guest asked. Import a
+logged-in TikTok cookie if you have none, then name that identity in the request
+with `identity` - single posts go to guests first while
+`pool.tiktok.guests_first` is on, so a login in rotation is not necessarily the
+one sent. Media downloads and MCP tools cannot name an identity, so for them a
+guest is normally still the one that asks. Turning `pool.tiktok.guests_first`
+off only puts logins and guests in one rotation; it does not reserve such posts
+for a login. `true`: a signed-in identity was refused; open its drawer and
+**Check the login**.
 
 ---
 

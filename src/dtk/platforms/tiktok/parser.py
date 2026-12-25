@@ -29,7 +29,7 @@ from datetime import datetime
 from typing import Any, Final
 from urllib.parse import quote
 
-from dtk.core.errors import MediaWithheld, UpstreamRiskControl
+from dtk.core.errors import IdentityLoginRequired, MediaWithheld, UpstreamRiskControl
 from dtk.core.types import ContentKind, Platform
 from dtk.models import (
     AlbumImage,
@@ -432,6 +432,15 @@ def content_from_node(item: Node, *, fetched_at: datetime, media_optional: bool 
     content_id = item.id("id")
     title, description = split_title(item.text("desc"))
 
+    if _classified_stub(item):
+        # "May": the reporter of #858 got the post by adding a login, and what a
+        # signed-in identity is sent has not been measured. The payload does not
+        # say which kind asked either, so the sentence has to hold for both.
+        raise IdentityLoginRequired(
+            "TikTok marked this post as classified and withheld it from the identity "
+            "that asked; reading it may take an identity with a valid login",
+            details={"content_id": content_id, "cause": "classified_content"},
+        )
     author_node = item.child("author")
     author = author_from_web_node(
         author_node,
@@ -557,6 +566,18 @@ def _shop_video(item: Node) -> bool:
     return bool(optional_int(item.get("isECVideo")))
 
 
+def _classified_stub(item: Node) -> bool:
+    """A post sent as an id and flags, with ``isContentClassified`` among them.
+
+    Measured 2026-12-25 on the post in #858: 2 of 2 guest calls got HTTP 200,
+    ``statusCode`` 0 and no author, video, stats or music, while 24 posts that
+    were not classified all named their author. Both signals are asked for, so a
+    classified post that does arrive in full is parsed like any other, and an
+    author that goes missing without the flag is still a schema change.
+    """
+    return optional_bool(item.get("isContentClassified")) and item.get("author") is None
+
+
 def _page_items(nodes: Sequence[Node], *, fetched_at: datetime) -> list[Content]:
     """The posts of one list page, where one post's missing media is not fatal.
 
@@ -578,7 +599,12 @@ def _page_items(nodes: Sequence[Node], *, fetched_at: datetime) -> list[Content]
     would have raised alone. Posts that never carry media are not counted
     either way: taken down, private, or a shop video, so that a seller's page
     of nothing but shop videos is not read as one.
+
+    A classified stub is left out: it names no author, so there is not even
+    metadata to return. On a page of nothing else the first one raises, as it
+    would alone - an empty page would say there are no posts.
     """
+    nodes = [node for node in nodes if not _classified_stub(node)] or nodes
     items = [content_from_node(node, fetched_at=fetched_at, media_optional=True) for node in nodes]
     expected = [
         node

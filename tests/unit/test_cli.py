@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -28,7 +29,7 @@ from dtk.cli import identities, output, proxies, runtime, settings_cmd, users
 from dtk.cli.main import app
 from dtk.core.config import BootstrapSettings, Config
 from dtk.core.crypto import Cipher
-from dtk.core.types import IdentityState, Platform, UserRole
+from dtk.core.types import IdentityState, Outcome, Platform, UserRole
 from dtk.db.models import Identity, Proxy, User
 from dtk.ops.masking import (
     ABSENT,
@@ -626,6 +627,47 @@ class TestProbes:
         assert probe.detail is not None
         assert "SUPERSECRETMSTOKENVALUE" not in probe.detail
         assert "aweme_id=1" in probe.detail
+
+
+class TestFetchOfAWithheldPost:
+    def test_the_stub_and_who_was_refused_are_still_shown(
+        self, runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A login refusal used to be a parse error with the payload beside it, and
+        --raw is there for exactly the post nobody can read (#858)."""
+        from contextlib import asynccontextmanager
+
+        from dtk.ops import pipeline
+        from tests.replay.support import load
+
+        stub = load("tiktok", "video_classified")
+        identity_id = uuid.uuid4()
+
+        async def pick(*_args: Any, **_kwargs: Any) -> Any:
+            return SimpleNamespace(id=str(identity_id), proxy_url=None)
+
+        async def answer(*_args: Any, **_kwargs: Any) -> Any:
+            return SimpleNamespace(status=200, elapsed_ms=1, body=b"{}", json_or_none=lambda: stub)
+
+        @asynccontextmanager
+        async def stack(_url: str) -> Any:
+            ok = SimpleNamespace(outcome=Outcome.OK, rule="default.ok")
+            yield SimpleNamespace(classify=lambda _response: ok), None
+
+        monkeypatch.setattr(pipeline, "pick_identity", pick)
+        monkeypatch.setattr(pipeline, "call_endpoint", answer)
+        monkeypatch.setattr(pipeline, "signing_stack", stack)
+        install_context(monkeypatch, FakeSession())
+
+        result = runner.invoke(
+            app, ["fetch", "--raw", "https://www.tiktok.com/@a/video/7100000000000000006"]
+        )
+
+        assert result.exit_code == 1
+        assert "IDENTITY_LOGIN_REQUIRED" in result.output
+        assert "isContentClassified" in result.output
+        assert str(identity_id)[:8] in result.output
+        assert "the parser expected" not in result.output
 
 
 class TestSigningStack:

@@ -1130,6 +1130,34 @@ class TestErrorProse:
         assert "logged-in cookie" in message
         assert "the request has to change" not in message
 
+    @pytest.mark.parametrize(
+        ("authenticated", "advice"),
+        [(False, "import a logged-in cookie"), (True, "whether its login has expired")],
+    )
+    async def test_a_single_withheld_post_is_not_told_about_a_first_page(
+        self, authenticated, advice
+    ):
+        """#858: one TikTok post, which has no first page to fall back on."""
+        failure = TaskOutcome(
+            TASK_ID,
+            TaskState.FAILED,
+            None,
+            {
+                "code": "IDENTITY_LOGIN_REQUIRED",
+                "details": {
+                    "content_id": "7100000000000000006",
+                    "authenticated": authenticated,
+                },
+            },
+        )
+        tools = ToolSet(make_context(FakeTasks(wait=failure)))
+        with pytest.raises(ToolError) as caught:
+            await tools.get_video("tiktok", "7100000000000000006")
+        message = str(caught.value)
+        assert "Retrying will not help" in message
+        assert advice in message
+        assert "first page" not in message
+
     async def test_a_guest_answer_comes_with_a_warning(self):
         done = TaskOutcome(
             TASK_ID,

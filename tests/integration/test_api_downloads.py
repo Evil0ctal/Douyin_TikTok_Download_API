@@ -20,6 +20,7 @@ from sqlalchemy import select, update
 
 from dtk import media
 from dtk.core.db import session_scope
+from dtk.core.errors import DtkError, IdentityLoginRequired, MediaWithheld
 from dtk.core.types import Scope
 from dtk.db.models import ArchivedContent, MediaDownload
 from dtk.ops import capacity
@@ -1059,19 +1060,20 @@ async def test_a_download_that_cannot_be_fetched_ends_as_failed(api_app, db_engi
         assert settled.error == "nothing to fetch"
 
 
+@pytest.mark.parametrize("refusal", [MediaWithheld, IdentityLoginRequired])
 @pytest.mark.parametrize("archived", [True, False])
 async def test_a_post_whose_media_is_withheld_fails_with_that_reason(
-    api_app, db_engine, redis_client, archived: bool
+    api_app, db_engine, redis_client, archived: bool, refusal: type[DtkError]
 ):
     """A TikTok Shop video: its detail parses to MEDIA_WITHHELD, every time.
 
     The re-parse swallowed every error and fell back to the archived row, so an
     archived post without its video failed as "retry the download" - which never
     helps - and one never archived as "this instance has not archived that
-    post", which says nothing about why.
+    post", which says nothing about why. A post TikTok withholds from a guest
+    (#858) has the same two wrong endings to avoid.
     """
     from dtk.core.config import Config
-    from dtk.core.errors import MediaWithheld
     from dtk.worker.ops import OperationDeps, media_download
 
     if archived:
@@ -1090,7 +1092,7 @@ async def test_a_post_whose_media_is_withheld_fails_with_that_reason(
 
     class WithheldFetch:
         async def fetch(self, *_args: Any, **_kwargs: Any) -> Any:
-            raise MediaWithheld(
+            raise refusal(
                 "the platform does not give out this post's media",
                 details={"content_id": CONTENT_ID, "reason": "shop_video"},
             )
@@ -1105,7 +1107,7 @@ async def test_a_post_whose_media_is_withheld_fails_with_that_reason(
         downloader=SimpleNamespace(configured=True),  # type: ignore[arg-type]
         fetch=WithheldFetch(),  # type: ignore[arg-type]
     )
-    with pytest.raises(MediaWithheld):
+    with pytest.raises(refusal):
         async with session_scope() as session:
             await media_download.run(deps, session, {"download_id": str(download_id)})
 

@@ -69,11 +69,26 @@ def _sentence(text: str | None) -> str:
     return stripped if stripped[-1] in ".!?" else stripped + "."
 
 
-def _retry_sentence(code: ErrorCode, retry_after: int | None) -> str:
+def _retry_sentence(
+    code: ErrorCode, retry_after: int | None, details: dict[str, Any] | None = None
+) -> str:
     if code is ErrorCode.UPSTREAM_CHANGED:
         return (
             "Retrying will not help: this is a parser bug in dtk, not something a "
             "different request can work around."
+        )
+    if code is ErrorCode.IDENTITY_LOGIN_REQUIRED and "content_id" in (details or {}):
+        # One post, refused after it was asked for: there is no first page to
+        # point at, and a login may be there already - sent, or passed over for
+        # a guest.
+        if (details or {}).get("authenticated"):
+            return (
+                "Retrying will not help: a signed-in identity was the one refused, so an "
+                "operator should check whether its login has expired."
+            )
+        return (
+            "Retrying will not help unless a signed-in identity is the one that asks; "
+            "an operator may have to import a logged-in cookie for this platform."
         )
     if code is ErrorCode.IDENTITY_LOGIN_REQUIRED:
         # Not "the request has to change": it is a fine request this instance
@@ -149,7 +164,7 @@ def describe(
     if endpoint and health is None:
         parts.append(f"This was the {endpoint} endpoint.")
     parts.append(describe_health(health, now=now))
-    parts.append(_retry_sentence(code, retry_after))
+    parts.append(_retry_sentence(code, retry_after, details))
     parts.append(f"(error code {code.value})")
     return " ".join(part for part in parts if part)
 

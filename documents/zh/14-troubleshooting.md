@@ -77,6 +77,7 @@ docker compose -p dtk -f docker/compose.yml exec api dtk diagnose \
 | 浏览器里能打开的作品却 `NOT_FOUND` | [明明存在的作品却返回 NOT_FOUND](#明明存在的作品却返回-not_found) |
 | `UPSTREAM_RISK_CONTROL` | [UPSTREAM_RISK_CONTROL](#upstream_risk_control) |
 | 作者作品缺最新几条，翻页时返回 `IDENTITY_LOGIN_REQUIRED` | [作者作品列表缺最新几条，或者翻不了页](#作者作品列表缺最新几条或者翻不了页) |
+| 单条 TikTok 作品返回 `IDENTITY_LOGIN_REQUIRED` | [单条 TikTok 作品返回 IDENTITY_LOGIN_REQUIRED](#单条-tiktok-作品返回-identity_login_required) |
 | 导入的登录身份从来不被使用，活全让游客干了 | [导入的登录身份一直闲着](#导入的登录身份一直闲着) |
 | `UPSTREAM_UNREACHABLE`，或者加了代理却什么都没变 | [UPSTREAM_UNREACHABLE 和这台服务器连不上的平台](#upstream_unreachable-和这台服务器连不上的平台) |
 | `SIGNING_FAILED`，或者空响应且没有报错 | [签名错误与签名自检](#签名错误与签名自检) |
@@ -139,7 +140,7 @@ MCP 的工具错误用的是同一个信封，所以一套错误处理同时覆�
 | `MEDIA_WITHHELD` | 403 | 否 | TikTok Shop 带货视频：网页接口对游客和已登录身份都不给媒体。作品详情照常能拿到，导入登录态也没用 |
 | `RATE_LIMITED` | 429 | 是 | 触发了防滥用限额。登录锁定也返回这个码 |
 | `IDENTITY_POOL_EXHAUSTED` | 503 | 是 | 在等待时限内没能租到身份 |
-| `IDENTITY_LOGIN_REQUIRED` | 503 | 否 | 这个请求需要登录身份，而轮换里没有——见下文的[抖音作者作品](#作者作品列表缺最新几条或者翻不了页) |
+| `IDENTITY_LOGIN_REQUIRED` | 503 | 否 | 这个请求需要登录身份，而轮换里没有——见下文的[抖音作者作品](#作者作品列表缺最新几条或者翻不了页)；或者 TikTok 没有把[单条作品](#单条-tiktok-作品返回-identity_login_required)给这次请求所用的身份 |
 | `ENDPOINT_CIRCUIT_OPEN` | 503 | 是 | 该接口因多个身份接连失败而被暂停 |
 | `UPSTREAM_RISK_CONTROL` | 502 | 是 | 平台拒绝了这个身份，该身份已进入冷却 |
 | `UPSTREAM_CHANGED` | 502 | 否 | 平台响应结构和解析器的预期对不上了。`details.path` 指名字段 |
@@ -676,6 +677,16 @@ docker compose -p dtk -f docker/compose.yml exec api dtk fetch --raw \
 **它的含义。** 抖音只把完整的作者作品列表给已登录账号：访客拿到的第一页从晚几条的位置开始，之后的页则完全拿不到。这类请求会交给登录身份，而这台实例的轮换里没有——或者此刻没有空闲的。
 
 **修复。** 导入一份登录态 Cookie，并让它只服务 `douyin.author_posts`；见[哪些内容需要登录身份](./06-identities-and-proxies.md#哪些内容需要登录身份)。如果 `details.cooling` 大于零，说明你已经有了，只是它在休息：等一等，或者打开它的抽屉点**检查登录态**——登录过期的会话会像访客一样被拒。登录账号飞快地翻很多作者的作品同样会被拒；放慢，或者加账号。
+
+---
+
+## 单条 TikTok 作品返回 IDENTITY_LOGIN_REQUIRED
+
+**症状。** 某一条 TikTok 作品返回 `IDENTITY_LOGIN_REQUIRED`（503），带 `details.cause: classified_content`。更早的版本报的是 `itemInfo.itemStruct.author` 处的 `UPSTREAM_CHANGED`。
+
+**它的含义。** TikTok 把这个作品标记为 classified，只返回了一个 id 和几个标记：没有作者、没有媒体、没有计数。游客得到的就是这样的回答；已登录的身份也许能拿到作品。TikTok 只用一个数字说明原因，它代表什么目前不清楚。这个回答不表示作品已经没了：不会因此冷却任何身份，已归档的那份也不会被标成已删除。列表会略去这样的作品；如果一页里除了它们什么都没有，这一页就返回这个错误。
+
+**修复。** 看 `details.authenticated`。`false`：这次用的是游客。没有登录身份的话先导入一份 TikTok 登录态 Cookie，再在请求里用 `identity` 指定那个身份——`pool.tiktok.guests_first` 开启时单条作品先派游客，所以轮换里有登录身份也不一定会派到它。媒体下载和 MCP 工具没法指定身份，所以它们通常仍然是由游客去请求。关掉 `pool.tiktok.guests_first` 只是让登录身份和游客一起轮换，并不会把这类作品专门留给登录身份。`true`：被拒的已经是登录身份，打开它的抽屉点**检查登录态**。
 
 ---
 

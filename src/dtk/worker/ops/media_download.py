@@ -32,7 +32,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
-from dtk.core.errors import Internal, InvalidParam, MediaWithheld, NotFound
+from dtk.core.errors import (
+    DtkError,
+    IdentityLoginRequired,
+    Internal,
+    InvalidParam,
+    MediaWithheld,
+    NotFound,
+)
 from dtk.core.logging import get_logger
 from dtk.core.types import Platform
 from dtk.db.models import ArchivedContent
@@ -71,6 +78,8 @@ class _Source:
 
     row: ArchivedContent | None
     identity_id: str | None = None
+    #: The platform withheld the post from the identity this job sent.
+    refusal: DtkError | None = None
 
 
 async def run(
@@ -96,6 +105,11 @@ async def run(
 
     source = await _content(deps, session, download, config)
     row = source.row
+    if source.refusal is not None and (row is None or downloads.lacks_its_video(row)):
+        # Nothing to fall back on, and the two messages below would say "not
+        # archived" and "retry" about a post that needs a login.
+        await downloads.fail(session, download_id, str(source.refusal))
+        raise source.refusal
     if row is None:
         await downloads.fail(session, download_id, "this instance has not archived that post")
         raise NotFound(
@@ -226,7 +240,7 @@ async def _content(
         platform=download.platform,
         action="using the archived mirrors",
     )
-    return _Source(row)
+    return _Source(row, refusal=refreshed.refusal)
 
 
 async def _reparse(deps: OperationDeps, session: AsyncSession, download: Any) -> _Source:
@@ -272,6 +286,14 @@ async def _reparse(deps: OperationDeps, session: AsyncSession, download: Any) ->
         await session.commit()
         await downloads.fail(session, download.id, str(exc))
         raise
+    except IdentityLoginRequired as exc:
+        # Not final like the above: a photo post's archived slides open for
+        # anyone. Carried back, for the job that has nothing archived to use, and
+        # logged for the one that does and then fails on the CDN.
+        log.warning(
+            "media.download.reparse_error", platform=download.platform, error=str(exc)[:200]
+        )
+        return _Source(None, refusal=exc)
     except Exception as exc:
         log.warning(
             "media.download.reparse_error",

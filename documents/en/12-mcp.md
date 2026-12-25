@@ -291,7 +291,7 @@ The retryability sentence is generated from the same table the REST layer uses, 
 | `UPSTREAM_CHANGED` | A parser bug in dtk, not something a different request works around | No — report it |
 | `ENDPOINT_CIRCUIT_OPEN` | The breaker tripped on this endpoint | Yes, after the stated delay |
 | `IDENTITY_POOL_EXHAUSTED` | No usable identity right now | Yes — the pool refills itself |
-| `IDENTITY_LOGIN_REQUIRED` | A later page of a Douyin author's posts, and no logged-in identity to serve it | No — an operator has to import a logged-in cookie. The first page still works |
+| `IDENTITY_LOGIN_REQUIRED` | A later page of a Douyin author's posts, and no logged-in identity to serve it; or a single TikTok post withheld from the identity that asked | No — an operator has to import a logged-in cookie. The first page of a Douyin author's posts still works. For the TikTok post an import may not be enough, because guests are asked first; `GET /api/v1/tiktok/video` can name the login with `identity`, see [Troubleshooting](./14-troubleshooting.md#identity_login_required-on-a-single-tiktok-post) |
 | `UPSTREAM_RISK_CONTROL` | The platform pushed back on this request. The message names the classification rule it matched, when one is known | Yes, after a backoff |
 | `UPSTREAM_UNREACHABLE` | The platform never answered: every attempt failed on the network, usually this instance's egress | Yes, but if it keeps happening the operator needs a proxy, not more retries |
 | `RATE_LIMITED` | The key's own limit | Yes, after the stated delay |

@@ -53,7 +53,7 @@ Keep those properties when you replace a fixture with a captured one: capture th
 Same set on both platforms, so the cross-platform normalization can be compared
 directly (`docs/design/11-data-contracts.md`, acceptance criterion 1). Douyin adds
 `video_live_photo.json` and `video_mixed_album.json`, shapes TikTok has no
-counterpart for.
+counterpart for, and TikTok adds `video_classified.json`.
 
 | File | Covers |
 |---|---|
@@ -63,6 +63,7 @@ counterpart for.
 | `video_mixed_album.json` | Douyin only: an album mixing video clips (`clip_type: 4`) with a still. The first clip has no picture of its own (`url_list: []`), so its clip's cover stands in. Structure from a capture of 2026-12-05, values synthetic (#847) |
 | `video_deleted.json` | Withdrawn post: metadata survives, media URLs do not. Must parse, not raise |
 | `video_private.json` | Restricted post, same media-free shape but a different flag |
+| `video_classified.json` | TikTok only: what a guest is sent for a post marked `isContentClassified` - an id and flags, no author, video, stats or music. Keys from two calls on 2026-12-25, values synthetic and `penaltyContext` left empty (#858) |
 | `video_long_desc.json` | Multi-line description with emoji and six hashtags - pins the title/description split |
 | `user_profile.json` | Author profile with counters |
 | `user_posts_page1.json` | Paged post list with `has_more` and a cursor |

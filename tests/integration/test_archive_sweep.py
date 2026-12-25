@@ -18,7 +18,13 @@ from sqlalchemy.exc import DBAPIError
 
 from dtk.core.config import Config
 from dtk.core.db import get_engine, session_scope
-from dtk.core.errors import ContentPrivate, NotFound, UpstreamRiskControl
+from dtk.core.errors import (
+    ContentPrivate,
+    DtkError,
+    IdentityLoginRequired,
+    NotFound,
+    UpstreamRiskControl,
+)
 from dtk.core.types import ContentKind, Platform
 from dtk.db.models import ArchivedContent
 from dtk.models.content import Author, Content, ContentStats, Media, Page
@@ -133,13 +139,17 @@ class TestAvailability:
             assert row.title == "a post"
             assert row.availability_checked_at is not None
 
-    async def test_risk_control_never_marks_a_post_gone(
-        self, api_app, db_engine, redis_client, monkeypatch
+    @pytest.mark.parametrize(
+        "refusal", [UpstreamRiskControl("blocked"), IdentityLoginRequired("withheld")]
+    )
+    async def test_a_refusal_never_marks_a_post_gone(
+        self, api_app, db_engine, redis_client, monkeypatch, refusal: DtkError
     ):
         """A risk-control response says nothing about whether the post exists,
-        and reading it as deletion would quietly corrupt the archive."""
+        and reading it as deletion would quietly corrupt the archive. Nor does
+        a post withheld from a guest (#858)."""
         await seed("7000000000000000002", checked_days_ago=None)
-        fetch = StubFetch({"7000000000000000002": UpstreamRiskControl("blocked")})
+        fetch = StubFetch({"7000000000000000002": refusal})
         monkeypatch.setattr(archive_sweep.registry, "resolve", _resolver(), raising=True)
         async with session_scope() as session:
             result = await archive_sweep.run(deps(fetch), session, {})

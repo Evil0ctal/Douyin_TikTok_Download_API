@@ -721,7 +721,8 @@ there is not known.
 
 Everything else gives a guest the same answer as a login. On Douyin that is
 single posts, profiles, and comments and their pages; and all of TikTok but
-its search. Sounds, hashtags, mixes, live rooms - by link, by broadcast, many at
+its search and [the posts it marks as classified](./14-troubleshooting.md#identity_login_required-on-a-single-tiktok-post).
+Sounds, hashtags, mixes, live rooms - by link, by broadcast, many at
 once, and a Douyin room's audience ranking - related posts and trending boards
 were measured with guests only: a guest got a full answer,
 so they are treated the same way. The one thing a guest was not told is the

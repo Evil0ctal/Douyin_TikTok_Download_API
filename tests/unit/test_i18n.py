@@ -683,6 +683,17 @@ def test_a_cause_has_its_own_message_in_every_language():
         assert render(ErrorCode.SIGNING_FAILED, language, cause="something_else") == generic
 
 
+def test_a_classified_post_does_not_claim_there_is_no_login():
+    """#858: a guest may be sent while a login sits in rotation, so "none is
+    available" would be false; naming the login with `identity` is the fix."""
+    for language in SUPPORTED_LANGUAGES:
+        generic = render(ErrorCode.IDENTITY_LOGIN_REQUIRED, language)
+        specific = render(ErrorCode.IDENTITY_LOGIN_REQUIRED, language, cause="classified_content")
+        assert specific != generic, language
+        assert "`identity`" in specific, language
+        assert "`details.authenticated`" in specific, language
+
+
 def test_check_catalog_rejects_a_cause_one_language_lacks():
     doctored = {
         Language.EN: dict(messages_module.VARIANTS[Language.EN]),

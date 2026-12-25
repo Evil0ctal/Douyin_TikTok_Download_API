@@ -27,6 +27,7 @@ from typing import Any
 
 import pytest
 
+from dtk.core.config import Config
 from dtk.core.errors import (
     DtkError,
     EndpointCircuitOpen,
@@ -54,6 +55,8 @@ from dtk.transport.base import (
     TransportIdentity,
 )
 from dtk.transport.classify import classify_detailed
+from dtk.worker import registry
+from tests.replay.support import FIXTURES
 
 ENDPOINT = "douyin.content_detail"
 IDENTITY_ID = "6f1d7f4e-4c0a-4b3a-9f2e-1d0c8a5b7e31"
@@ -381,6 +384,45 @@ class TestPipelineOutcomes:
         assert excinfo.value.details["endpoint"] == ENDPOINT
         # Not the guest's fault: the identity keeps its standing.
         assert pool.recorded == [Outcome.BUSINESS_ERROR]
+
+    @pytest.mark.parametrize("authenticated", [False, True])
+    async def test_a_classified_stub_says_who_was_refused_and_costs_nothing(self, authenticated):
+        """#858. The parser sees the wall; only the pipeline knows who hit it,
+        and "import a login" is the wrong advice when a login is what asked."""
+        asker = identity(authenticated=authenticated)
+        pool = FakePool(
+            replace(
+                asker,
+                platform=Platform.TIKTOK,
+                fingerprint=replace(asker.fingerprint, device_id="7100000000000000099"),
+            )
+        )
+        scheduler = FakeScheduler()
+        stub = json.loads((FIXTURES / "tiktok" / "video_classified.json").read_text("utf-8"))
+        svc = service(response(200, stub), scheduler=scheduler, pool=pool)
+        call = registry.resolve(
+            "tiktok.content_detail", {"content_id": "7100000000000000006"}, Config.defaults()
+        )
+
+        with pytest.raises(IdentityLoginRequired) as excinfo:
+            await svc.fetch(
+                FakeSession(),  # type: ignore[arg-type]
+                call.platform,
+                call.endpoint,
+                call.params,
+                parse=call.parse,
+            )
+
+        assert excinfo.value.details == {
+            "content_id": "7100000000000000006",
+            "cause": "classified_content",
+            "endpoint": "tiktok.content_detail",
+            "authenticated": authenticated,
+        }
+        # Asked once, and the identity is not blamed for the post.
+        assert scheduler.asked_for == [None]
+        assert scheduler.released == [Outcome.OK]
+        assert pool.recorded == [Outcome.OK]
 
     async def test_a_proxy_auth_failure_is_retried_on_another_identity(self):
         pool = FakePool(identity())
