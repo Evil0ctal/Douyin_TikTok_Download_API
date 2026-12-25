@@ -20,6 +20,7 @@ from sqlalchemy import select, update
 
 from dtk import media
 from dtk.core.db import session_scope
+from dtk.core.errors import DtkError, IdentityLoginRequired, MediaWithheld
 from dtk.core.types import Scope
 from dtk.db.models import ArchivedContent, MediaDownload
 from dtk.ops import capacity
@@ -1059,19 +1060,20 @@ async def test_a_download_that_cannot_be_fetched_ends_as_failed(api_app, db_engi
         assert settled.error == "nothing to fetch"
 
 
+@pytest.mark.parametrize("refusal", [MediaWithheld, IdentityLoginRequired])
 @pytest.mark.parametrize("archived", [True, False])
 async def test_a_post_whose_media_is_withheld_fails_with_that_reason(
-    api_app, db_engine, redis_client, archived: bool
+    api_app, db_engine, redis_client, archived: bool, refusal: type[DtkError]
 ):
     """A TikTok Shop video: its detail parses to MEDIA_WITHHELD, every time.
 
     The re-parse swallowed every error and fell back to the archived row, so an
     archived post without its video failed as "retry the download" - which never
     helps - and one never archived as "this instance has not archived that
-    post", which says nothing about why.
+    post", which says nothing about why. A post TikTok withholds from a guest
+    (#858) has the same two wrong endings to avoid.
     """
     from dtk.core.config import Config
-    from dtk.core.errors import MediaWithheld
     from dtk.worker.ops import OperationDeps, media_download
 
     if archived:
@@ -1090,7 +1092,7 @@ async def test_a_post_whose_media_is_withheld_fails_with_that_reason(
 
     class WithheldFetch:
         async def fetch(self, *_args: Any, **_kwargs: Any) -> Any:
-            raise MediaWithheld(
+            raise refusal(
                 "the platform does not give out this post's media",
                 details={"content_id": CONTENT_ID, "reason": "shop_video"},
             )
@@ -1105,7 +1107,7 @@ async def test_a_post_whose_media_is_withheld_fails_with_that_reason(
         downloader=SimpleNamespace(configured=True),  # type: ignore[arg-type]
         fetch=WithheldFetch(),  # type: ignore[arg-type]
     )
-    with pytest.raises(MediaWithheld):
+    with pytest.raises(refusal):
         async with session_scope() as session:
             await media_download.run(deps, session, {"download_id": str(download_id)})
 
@@ -1567,6 +1569,7 @@ class Sidecar:
         self.asked: list[list[str]] = []
         self.confirms = True
         self.answers = True
+        self.refusal: str | None = None
 
     def client(self, *_args: Any, **_kwargs: Any) -> Any:
         sidecar = self
@@ -1576,6 +1579,12 @@ class Sidecar:
                 sidecar.asked.append(list(paths))
                 if not sidecar.answers:
                     raise media.DownloaderUnavailable("downloader /files/delete failed")
+                if sidecar.refusal is not None:
+                    raise media.DownloaderRefused(
+                        f"downloader /files/delete refused the request: {sidecar.refusal}",
+                        status=400,
+                        refusal=sidecar.refusal,
+                    )
                 return {"freed_bytes": 2048, "removed": paths if sidecar.confirms else []}
 
             async def health(self) -> Any:
@@ -1727,6 +1736,81 @@ async def test_an_unreachable_sidecar_changes_nothing(api_app, db_engine, redis_
 
     assert response.status_code == 503
     assert await _removed_at(download_id) == [None]
+
+
+async def test_a_refusal_says_so_and_changes_nothing(api_app, db_engine, redis_client, sidecar):
+    """#854: it was reported as a downloader that did not answer."""
+    user_id = await make_user()
+    key = await media_key(user_id)
+    download_id = await _record(CONTENT_ID, directory="d/a/1", created=datetime.now(UTC))
+    sidecar.refusal = "unauthorized"
+
+    response = await _delete_files(api_app, key, download_id)
+
+    assert response.status_code == 500
+    error = envelope(response)["error"]
+    assert error["code"] == "INTERNAL"
+    assert error["details"] == {"cause": "downloader_refused", "refusal": "unauthorized"}
+    assert "unauthorized" in error["message"]
+    assert await _removed_at(download_id) == [None]
+
+
+async def test_a_download_that_never_fetched_is_cleared_without_the_sidecar(
+    api_app, db_engine, redis_client, sidecar
+):
+    """#854: its directory is the placeholder, which the sidecar refuses."""
+    user_id = await make_user()
+    key = await media_key(user_id)
+    async with session_scope() as session:
+        download = await downloads.create_pending(session, platform="douyin", content_id=CONTENT_ID)
+        download_id = download.id
+        await downloads.fail(session, download_id, "this instance has not archived that post")
+
+    body = envelope(await _delete_files(api_app, key, download_id))["data"]
+
+    assert body == {"download_id": str(download_id), "downloads": 1, "freed_bytes": 0}
+    assert sidecar.asked == []
+    # Marked, or the console would go on offering to delete it.
+    assert await _removed_at(download_id) != [None]
+    again = envelope(await _delete_files(api_app, key, download_id))["data"]
+    assert again["downloads"] == 0
+
+
+async def test_a_run_makes_a_deleted_download_deletable_again(
+    api_app, db_engine, redis_client, sidecar
+):
+    """Cancelled and deleted while its task was still queued, then run anyway.
+
+    Left marked, the row said its files were gone while they were on disk, and
+    a row like that is never reclaimed. Nor may a delete that chose the row
+    before the run started mark it afterwards.
+    """
+    user_id = await make_user()
+    key = await media_key(user_id)
+    async with session_scope() as session:
+        download = await downloads.create_pending(session, platform="douyin", content_id=CONTENT_ID)
+        download_id = download.id
+        assert await downloads.cancel(session, download_id)
+    await _delete_files(api_app, key, download_id)
+    assert await _removed_at(download_id) != [None]
+
+    await archive_a_post()
+    async with session_scope() as session:
+        download = await session.get(MediaDownload, download_id)
+        await downloads.adopt(
+            session, download, (await session.scalars(select(ArchivedContent))).one()
+        )
+        await downloads.mark_running(session, download_id)
+    async with session_scope() as session:
+        assert await downloads.mark_evicted(session, [download_id]) == 0
+    async with session_scope() as session:
+        await downloads.apply_result(session, download_id, {"state": "done", "bytes_total": 2048})
+    assert await _removed_at(download_id) == [None]
+
+    body = envelope(await _delete_files(api_app, key, download_id))["data"]
+
+    assert body == {"download_id": str(download_id), "downloads": 1, "freed_bytes": 2048}
+    assert sidecar.asked == [[f"douyin/{AUTHOR_UID}/{CONTENT_ID}"]]
 
 
 async def test_without_a_downloader_the_files_cannot_be_reached(api_app, db_engine, redis_client):

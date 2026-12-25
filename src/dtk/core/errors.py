@@ -33,6 +33,8 @@ class ErrorCode(StrEnum):
     #: whose answer is "wait, the pool refills": minting makes guests, so no
     #: wait mends this, and sending the request to a guest instead is what
     #: used to come back as UPSTREAM_RISK_CONTROL and cool the guest (#782).
+    #: Also a request that was sent and met a login wall in the answer; then
+    #: `details.authenticated` says whether a signed-in identity met it.
     IDENTITY_LOGIN_REQUIRED = "IDENTITY_LOGIN_REQUIRED"
     ENDPOINT_CIRCUIT_OPEN = "ENDPOINT_CIRCUIT_OPEN"
     UPSTREAM_RISK_CONTROL = "UPSTREAM_RISK_CONTROL"

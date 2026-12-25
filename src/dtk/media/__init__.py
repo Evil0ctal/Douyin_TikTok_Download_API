@@ -19,6 +19,7 @@ from dtk.media.client import (
     DownloaderBusy,
     DownloaderClient,
     DownloaderHealth,
+    DownloaderRefused,
     DownloaderUnavailable,
 )
 from dtk.media.domains import MEDIA_DOMAINS, MEDIA_DOMAINS_BY_PLATFORM, allowed_mirrors, refusal
@@ -30,6 +31,7 @@ __all__ = [
     "DownloaderBusy",
     "DownloaderClient",
     "DownloaderHealth",
+    "DownloaderRefused",
     "DownloaderUnavailable",
     "Plan",
     "PlannedItem",

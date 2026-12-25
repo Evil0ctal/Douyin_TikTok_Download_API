@@ -11,7 +11,12 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from dtk.media.client import DownloaderBusy, DownloaderClient, DownloaderUnavailable
+from dtk.media.client import (
+    DownloaderBusy,
+    DownloaderClient,
+    DownloaderRefused,
+    DownloaderUnavailable,
+)
 
 BASE = "http://downloader:9100"
 
@@ -69,8 +74,9 @@ class TestSubmit:
         def handler(request):
             return httpx.Response(429, json={"error": "the download queue is full"})
 
-        with pytest.raises(DownloaderBusy):
+        with pytest.raises(DownloaderBusy) as caught:
             await client_with(handler).submit({"id": "x"})
+        assert not isinstance(caught.value, DownloaderRefused)
 
     async def test_a_refusal_carries_the_sidecars_own_message(self):
         # "host p42.example.com is not an allowed media domain" is the single
@@ -116,6 +122,28 @@ class TestJob:
 
         with pytest.raises(DownloaderUnavailable):
             await client_with(handler).job("abc")
+
+
+class TestRefusal:
+    async def test_an_answer_is_told_apart_from_silence(self):
+        # Still an unavailable downloader to every caller that only degrades;
+        # a caller that reports to a person can say which it was (#854).
+        def handler(request):
+            return httpx.Response(400, json={"error": 'unsafe path segment "_pending"'})
+
+        with pytest.raises(DownloaderUnavailable) as caught:
+            await client_with(handler).delete(["douyin/_pending/7408"])
+        assert isinstance(caught.value, DownloaderRefused)
+        assert caught.value.status == 400
+        assert caught.value.refusal == 'unsafe path segment "_pending"'
+
+    async def test_silence_is_not_a_refusal(self):
+        def handler(request):
+            raise httpx.ConnectError("connection refused")
+
+        with pytest.raises(DownloaderUnavailable) as caught:
+            await client_with(handler).delete(["douyin/a/7408"])
+        assert not isinstance(caught.value, DownloaderRefused)
 
 
 class TestFiles:

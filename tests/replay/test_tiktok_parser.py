@@ -16,6 +16,7 @@ import pytest
 from dtk.core.errors import (
     DtkError,
     ErrorCode,
+    IdentityLoginRequired,
     InvalidParam,
     MediaWithheld,
     UpstreamChanged,
@@ -35,6 +36,7 @@ ALBUM_ID = "7100000000000000002"
 DELETED_ID = "7100000000000000003"
 PRIVATE_ID = "7100000000000000004"
 LONG_ID = "7100000000000000005"
+CLASSIFIED_ID = "7100000000000000006"
 
 AVATAR = (
     "https://p16-sign-va.example-cdn.invalid/tos-maliva-avt/synthetic-author-01~c5_1080x1080.jpeg"
@@ -253,6 +255,39 @@ def test_a_shop_video_that_does_carry_media_parses_as_usual() -> None:
     assert content.media.video is not None
 
 
+def test_a_classified_stub_asks_for_a_login_not_a_bug_report() -> None:
+    """#858: a guest is sent a classified post without its author or media.
+
+    It read as UPSTREAM_CHANGED at ``itemInfo.itemStruct.author``, which asks
+    for a parser fix; the reporter's fix was importing a login.
+    """
+    with pytest.raises(IdentityLoginRequired) as excinfo:
+        parser.parse_content(fixture("video_classified"), fetched_at=FETCHED_AT)
+    assert excinfo.value.code is ErrorCode.IDENTITY_LOGIN_REQUIRED
+    assert excinfo.value.details == {
+        "content_id": CLASSIFIED_ID,
+        "cause": "classified_content",
+    }
+
+
+def test_a_classified_post_that_arrives_in_full_parses_as_usual() -> None:
+    payload = fixture("video_normal")
+    payload["itemInfo"]["itemStruct"]["isContentClassified"] = True
+    content = parser.parse_content(payload, fetched_at=FETCHED_AT)
+    assert content.content_id == NORMAL_ID
+    assert content.author.uid == AUTHOR_ID
+    assert content.media.video is not None
+
+
+@pytest.mark.parametrize("flag", [False, None])
+def test_an_unclassified_post_without_an_author_is_still_a_schema_change(flag: Any) -> None:
+    payload = fixture("video_classified")
+    payload["itemInfo"]["itemStruct"]["isContentClassified"] = flag
+    with pytest.raises(UpstreamChanged) as excinfo:
+        parser.parse_content(payload, fetched_at=FETCHED_AT)
+    assert excinfo.value.path == "itemInfo.itemStruct.author"
+
+
 def test_a_stated_zero_like_total_is_not_turned_into_none() -> None:
     """0 likes received is a measurement; only an absent field is None."""
     payload = fixture("user_profile")
@@ -460,6 +495,33 @@ def test_a_page_of_shop_videos_without_media_is_not_a_schema_change() -> None:
 
     assert len(page.items) == 2
     assert all(item.media.video is None for item in page.items)
+
+
+@pytest.mark.parametrize(
+    ("parse", "name", "key"),
+    [
+        (parser.parse_author_posts, "user_posts_page1", "itemList"),
+        (parser.parse_search_posts, "search_posts_page1", "item_list"),
+    ],
+)
+def test_one_classified_stub_does_not_sink_its_page(parse: Any, name: str, key: str) -> None:
+    """The stub names no author, so there is no item to make of it; the others stand."""
+    payload = fixture(name)
+    whole = parse(deepcopy(payload), fetched_at=FETCHED_AT)
+    payload[key].insert(0, fixture("video_classified")["itemInfo"]["itemStruct"])
+
+    page = parse(payload, fetched_at=FETCHED_AT)
+
+    assert page == whole
+
+
+def test_a_page_of_classified_stubs_asks_for_a_login() -> None:
+    """Returned empty, it would say the author has posted nothing."""
+    payload = fixture("user_posts_page1")
+    payload["itemList"] = [fixture("video_classified")["itemInfo"]["itemStruct"]]
+
+    with pytest.raises(IdentityLoginRequired):
+        parser.parse_author_posts(payload, fetched_at=FETCHED_AT)
 
 
 def test_empty_post_list_is_not_risk_control() -> None:

@@ -302,7 +302,7 @@ class TaskWorker:
         config: Callable[[], Config] | Config,
         options: WorkerOptions | None = None,
         session_factory: SessionFactory = session_scope,
-        egress: parsing.ProxySource | None = None,
+        egress: parsing.ExitSource | None = None,
         operations: OperationRunner | None = None,
     ) -> None:
         self._fetch = fetch
@@ -318,7 +318,7 @@ class TaskWorker:
         # "parse" or as the url= of an endpoint that names itself. Only those
         # hops use it, and a worker built without one refuses to expand rather
         # than falling back to this host's own address - see dtk.worker.parsing.
-        self._egress: parsing.ProxySource = egress or parsing.no_egress
+        self._egress: parsing.ExitSource = egress or parsing.no_egress
         self._stop = asyncio.Event()
         self._gate = asyncio.Semaphore(self._options.concurrency)
         self._inflight: set[asyncio.Task[None]] = set()
@@ -587,7 +587,14 @@ class TaskWorker:
         # and a fetcher that had not heard of the operator's hosts would refuse
         # the hop expansion had just allowed.
         hosts = extra_url_hosts(self._config())
-        fetcher = parsing.egress_fetcher(self._egress, extra_hosts=hosts)
+        if proxy := run.params.get("proxy"):
+            # The request will leave through the caller's proxy, so the hop does
+            # too, and never through ours when theirs fails: they asked not to.
+            fetcher = parsing.redirect_fetcher(proxy_url=proxy, extra_hosts=hosts)
+        else:
+            fetcher = parsing.egress_fetcher(
+                self._egress, identity_id=run.params.get("identity"), extra_hosts=hosts
+            )
         if named:
             return await parsing.complete(run.endpoint, run.params, fetcher, extra_hosts=hosts)
 

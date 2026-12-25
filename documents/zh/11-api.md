@@ -388,13 +388,13 @@ curl -sS "$DTK_BASE_URL/api/v1/parse?lang=zh" -X POST \
 | `RATE_LIMITED` | 429 | **是** | 请求过于频繁；请遵守 `retry_after` |
 | `SETUP_TOKEN_INVALID` | 403 | 否 | 首次初始化令牌错误或已用掉 |
 | `NOT_CONFIGURED` | 501 | 否 | 本部署从来就没有这个可选组件 |
-| `INTERNAL` | 500 | **是** | 意料之外；报 bug 时请附上 `X-Request-ID` |
-| `UPSTREAM_RISK_CONTROL` | 502 | **是** | 平台判定该请求为自动化流量，相关身份进入冷却 |
+| `INTERNAL` | 500 | **是** | 意料之外；报 bug 时请附上 `X-Request-ID`。带 `details.cause: downloader_refused` 时，是媒体边车应答了但拒绝了请求，原话在 `details.refusal` 里；见[故障排查](./14-troubleshooting.md#下载器拒绝了请求) |
+| `UPSTREAM_RISK_CONTROL` | 502 | **是** | 平台判定该请求为自动化流量，相关身份进入冷却。`details.classification_rule` 是这个响应命中的规则名，见[下文](#classification_rule) |
 | `UPSTREAM_CHANGED` | 502 | 否 | 平台响应结构与解析器不再匹配，`details.path` 指出字段。请反馈 |
 | `SIGNING_FAILED` | 502 | **是** | 签名失败，算法可能已失效。带 `details.cause: user_agent_mismatch` 时则不是：这个身份的 User-Agent 不是 browser-rpc 的，又没法原生签名——重试只有换到别的身份上才会成功；见[故障排查](./14-troubleshooting.md#api-和-worker-日志里的-browser-rpc-拒绝) |
 | `UPSTREAM_UNREACHABLE` | 502 | **是** | 每次尝试都在平台应答之前就在网络层失败了；`details.proxied` 说明最后一次有没有走代理。多半是这台机器的出网问题，不是平台 |
 | `IDENTITY_POOL_EXHAUSTED` | 503 | **是** | 没有可用身份；`retry_after` 是恢复时间的估计 |
-| `IDENTITY_LOGIN_REQUIRED` | 503 | 否 | 这个请求需要登录身份，而轮换里没有——抖音作者作品列表的后续页，以及抖音作者喜欢列表的每一页。`details.cooling` 是正在冷却的登录身份数。靠导入一份来解决，重试没用；见[身份](./06-identities-and-proxies.md#哪些内容需要登录身份) |
+| `IDENTITY_LOGIN_REQUIRED` | 503 | 否 | 这个请求需要登录身份，而轮换里没有——抖音作者作品列表的后续页，以及抖音作者喜欢列表的每一页。`details.cooling` 是正在冷却的登录身份数。靠导入一份来解决，重试没用；见[身份](./06-identities-and-proxies.md#哪些内容需要登录身份)。带 `details.cause: classified_content` 时，是 TikTok 没有把[单条作品](./14-troubleshooting.md#单条-tiktok-作品返回-identity_login_required)给这次请求所用的身份。 |
 | `ENDPOINT_CIRCUIT_OPEN` | 503 | **是** | 该接口因连续失败被熔断暂停 |
 | `QUEUE_FULL` | 503 | **是** | 队列已达上限 |
 | `DOWNLOADER_UNAVAILABLE` | 503 | **是** | 媒体边车进程在跑但没有响应 |
@@ -409,6 +409,22 @@ curl -sS "$DTK_BASE_URL/api/v1/parse?lang=zh" -X POST \
 ### `retryable`
 
 `retryable` 布尔值出现在**任务存下来的错误**里（`GET /api/v1/tasks/{task_id}` → `data.error.retryable`），以及 OpenAPI 的错误 schema 里。顶层信封的错误只带 code，而上面那张表就是这个 code 的含义。按 code 分支的客户端不需要别的；而读任务结果的 agent 能直接拿到这个标志，不必自己背表。
+
+### `classification_rule`
+
+`UPSTREAM_RISK_CONTROL` 错误会说明这个响应命中了 dtk 的哪一条判定规则，信封里和任务存下来的错误里都有：
+
+```json
+{
+  "code": "UPSTREAM_RISK_CONTROL",
+  "details": {
+    "endpoint": "tiktok.author_posts",
+    "classification_rule": "signature.rejected"
+  }
+}
+```
+
+它和「日志」页显示的是同一个名字，给读不到日志的调用方用。`signature.refused` 和 `signature.rejected` 的意思是平台不接受这个请求的签名，不能据此把代理标成有问题；全部规则见[故障排查](./14-troubleshooting.md#身份刚用就进入冷却)。它是 dtk 对响应的判读，不是平台侧已确认的原因。没有已知规则时不带这个字段；以后也可能出现新规则，遇到不认识的名字，按没有这个字段处理即可。
 
 ### 客户端必须处理的错误码
 
@@ -491,13 +507,14 @@ curl -sS "$DTK_BASE_URL/api/v1/parse?lang=zh" -X POST \
 - 提交时就会检查存在性、是否已退休、平台是否匹配，所以打错的 uuid 会立刻得到一个指明字段的 `400` 或 `404`，而不是排队、执行、然后失败的任务。已退休的身份会被明确拒绝——退休会抹掉密文，已经没有 jar 可以拿来签名了。
 - 被指定身份的请求**既不读也不写响应缓存**，也永远不会被合并到未指定身份的任务上。
 - 它只有**一次**传输尝试，而不是三次。重试之所以有意义，是因为下一次会落到另一个身份、走另一个出口；指定了身份，三次尝试只会把这一个身份的令牌桶抽干。
+- 短链也会从这个身份自己的出口展开。
 - 身份 ID 会在结果元数据里以 `identity_id` 回显——而且只在你自己指定过的时候。
 
 参见[身份与代理](./06-identities-and-proxies.md)。
 
 ### `?proxy=<url>`
 
-让上游请求走**你**提供的出口，替换掉该身份自己的出口。
+让上游请求走**你**提供的出口，替换掉该身份自己的出口。如果链接是短链，展开它的那一跳也走同一个代理；你的代理连不上时，不会改用本实例自己的出口重试。
 
 - 除非管理员把 `security.request_proxy` 设为 `public` 或 `any`，否则一律拒绝。默认是 `deny`，而且无法识别的值也按 `deny` 处理——配置里的一个笔误不该成为打开网络的那件事。
 - `public` 只接受公网可路由的目的地。以域名给出的代理会先被解析，解析出的每一个地址都必须是公网地址，之后请求拨向的是通过检查的那个地址而不是域名——所以 `http://proxy.example.com:8080` 往下传时会变成 `http://<它的地址>:8080`。`https` 代理保留域名，因为它的证书要按域名校验。`any` 连回环和私有网段也接受，只有在每一个持有 API key 的人都已经被信任可以访问该实例所在网络时才说得通。

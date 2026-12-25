@@ -289,8 +289,10 @@ def _envelope_components(language: Language) -> dict[str, Any]:
                     "additionalProperties": True,
                     "description": (
                         "What the error was about, keyed by name - the field that failed, "
-                        "the endpoint that refused, the id that was not found. Shape "
-                        "varies by code; never contains a credential."
+                        "the endpoint that refused, the id that was not found. On "
+                        "UPSTREAM_RISK_CONTROL, `classification_rule` names the rule the "
+                        "response matched, when one is known. Shape varies by code; never "
+                        "contains a credential."
                     ),
                 },
                 "retry_after": {

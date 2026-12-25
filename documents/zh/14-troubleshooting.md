@@ -77,6 +77,7 @@ docker compose -p dtk -f docker/compose.yml exec api dtk diagnose \
 | 浏览器里能打开的作品却 `NOT_FOUND` | [明明存在的作品却返回 NOT_FOUND](#明明存在的作品却返回-not_found) |
 | `UPSTREAM_RISK_CONTROL` | [UPSTREAM_RISK_CONTROL](#upstream_risk_control) |
 | 作者作品缺最新几条，翻页时返回 `IDENTITY_LOGIN_REQUIRED` | [作者作品列表缺最新几条，或者翻不了页](#作者作品列表缺最新几条或者翻不了页) |
+| 单条 TikTok 作品返回 `IDENTITY_LOGIN_REQUIRED` | [单条 TikTok 作品返回 IDENTITY_LOGIN_REQUIRED](#单条-tiktok-作品返回-identity_login_required) |
 | 导入的登录身份从来不被使用，活全让游客干了 | [导入的登录身份一直闲着](#导入的登录身份一直闲着) |
 | `UPSTREAM_UNREACHABLE`，或者加了代理却什么都没变 | [UPSTREAM_UNREACHABLE 和这台服务器连不上的平台](#upstream_unreachable-和这台服务器连不上的平台) |
 | `SIGNING_FAILED`，或者空响应且没有报错 | [签名错误与签名自检](#签名错误与签名自检) |
@@ -139,7 +140,7 @@ MCP 的工具错误用的是同一个信封，所以一套错误处理同时覆�
 | `MEDIA_WITHHELD` | 403 | 否 | TikTok Shop 带货视频：网页接口对游客和已登录身份都不给媒体。作品详情照常能拿到，导入登录态也没用 |
 | `RATE_LIMITED` | 429 | 是 | 触发了防滥用限额。登录锁定也返回这个码 |
 | `IDENTITY_POOL_EXHAUSTED` | 503 | 是 | 在等待时限内没能租到身份 |
-| `IDENTITY_LOGIN_REQUIRED` | 503 | 否 | 这个请求需要登录身份，而轮换里没有——见下文的[抖音作者作品](#作者作品列表缺最新几条或者翻不了页) |
+| `IDENTITY_LOGIN_REQUIRED` | 503 | 否 | 这个请求需要登录身份，而轮换里没有——见下文的[抖音作者作品](#作者作品列表缺最新几条或者翻不了页)；或者 TikTok 没有把[单条作品](#单条-tiktok-作品返回-identity_login_required)给这次请求所用的身份 |
 | `ENDPOINT_CIRCUIT_OPEN` | 503 | 是 | 该接口因多个身份接连失败而被暂停 |
 | `UPSTREAM_RISK_CONTROL` | 502 | 是 | 平台拒绝了这个身份，该身份已进入冷却 |
 | `UPSTREAM_CHANGED` | 502 | 否 | 平台响应结构和解析器的预期对不上了。`details.path` 指名字段 |
@@ -155,7 +156,7 @@ MCP 的工具错误用的是同一个信封，所以一套错误处理同时覆�
 | `CANCELLED` | 409 | 否 | 有人主动停了这个任务。重试等于无视他 |
 | `METHOD_NOT_ALLOWED` | 405 | 否 | 这个路径不接受该 HTTP 方法 |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | 否 | 请求体的媒体类型不对 |
-| `INTERNAL` | 500 | 是 | 意料之外的失败。看服务端日志；反复出现就值得报 bug |
+| `INTERNAL` | 500 | 是 | 意料之外的失败。看服务端日志；反复出现就值得报 bug。带 `details.cause: downloader_refused` 时见[下文](#下载器拒绝了请求) |
 
 `NOT_CONFIGURED` 和 `DOWNLOADER_UNAVAILABLE` 长得像，但被刻意分开：前者是这套安装的永久属性（「这里没有下载器」），后者是一个服务挂了（「下载器存在但没应答」）。它们要求调用方做的事正好相反。
 
@@ -407,7 +408,9 @@ docker compose -p dtk -f docker/compose.yml exec api dtk identity list
 
 **有一个刻意的行为值得知道：** 当某个平台的**每一个**存活身份都在失败时，补充器会按住水位不再铸造。那是平台级事件，不是池子不够用；在事故当中凭空冒出五个新访客，是这套部署能发出的最响亮的信号。
 
-**短链展开有它自己的一套。** 展开 `v.douyin.com/…` 或 `vm.tiktok.com/…` 需要一个出口，而它和别的请求一样要走代理。完全没配代理时，它从本机直接展开；配了代理但全部不健康时，展开会抛 `IDENTITY_POOL_EXHAUSTED`，`details.reason` 为 `no_healthy_egress`——回落到本机地址是唯一会泄漏新东西的答案。
+**短链展开有它自己的一套。** 展开 `v.douyin.com/…` 或 `vm.tiktok.com/…` 时，请求从该平台的身份正在用的出口出去：身份绑定的代理，或者没绑代理的身份所用的本机地址。如果这些身份绑定的代理全都不健康，展开会抛 `IDENTITY_POOL_EXHAUSTED`，`details.reason` 为 `no_healthy_egress`——回落到本机地址，或者换一个该平台从没见过的代理，才会泄漏新东西。
+
+`INTERNAL` 且 `details.reason` 为 `expand_failed`，说明这一跳本身失败了；如果是出口连不上，最多已经试过三个这样的出口。代理健康只说明它连得上探测用的地址，不代表它连得上抖音或 TikTok：请确认该平台的身份绑定的代理确实能访问它。5.2.0 及更早的版本里，不管身份用的是什么出口，每条短链都从一个随机的健康代理出去，所以只要抽到连不上该平台的代理，短链就会失败，哪怕身份本身是直连的。
 
 ---
 
@@ -431,6 +434,7 @@ docker compose -p dtk -f docker/compose.yml exec api dtk identity list
 | `payload.withheld` | 200，信封完整，载荷字段存在但为空 | 信封还在，内容被扣下了 |
 | `payload.bare_envelope` | 200，body 只有一个状态字段，别的什么都没有 | 一种系统性拒绝，过去会被当成解析成功 |
 | `envelope.risk_code` | body 级状态码 `10000` | TikTok 的验证信封 |
+| `platform.risk_marker` | 200，上面的规则都没命中，但 JSON 里带着验证块，或者载荷被掏空 | 拒绝写在平台自称成功的 body 里 |
 
 **按原因对症下药。**
 
@@ -656,7 +660,7 @@ docker compose -p dtk -f docker/compose.yml exec api dtk fetch --raw \
 
 **哪些*不会*触发它。** 被删的作品、私密主页、没人拥有的作者 id、HTTP 400/404/410/451、已经测量过自身沉默含义的接口（抖音的 `author_likes` 对私密点赞列表返回零字节），以及平台用 `filter_detail` **解释过**的空载荷。这些都是业务错误，不让身份付任何代价。
 
-**修复。** 先读日志页 `error_code` 列里的规则名，然后：
+**修复。** 先读规则名——错误本身的 `details.classification_rule`，或者日志页的 `error_code` 列——然后：
 
 - 签名类规则 → [签名错误](#签名错误与签名自检)。在身份上怎么折腾都修不好。
 - 单个身份上出现真实验证标记 → 让它冷却，它会自己回来。同一个身份反复如此 → 退休它。
@@ -673,6 +677,16 @@ docker compose -p dtk -f docker/compose.yml exec api dtk fetch --raw \
 **它的含义。** 抖音只把完整的作者作品列表给已登录账号：访客拿到的第一页从晚几条的位置开始，之后的页则完全拿不到。这类请求会交给登录身份，而这台实例的轮换里没有——或者此刻没有空闲的。
 
 **修复。** 导入一份登录态 Cookie，并让它只服务 `douyin.author_posts`；见[哪些内容需要登录身份](./06-identities-and-proxies.md#哪些内容需要登录身份)。如果 `details.cooling` 大于零，说明你已经有了，只是它在休息：等一等，或者打开它的抽屉点**检查登录态**——登录过期的会话会像访客一样被拒。登录账号飞快地翻很多作者的作品同样会被拒；放慢，或者加账号。
+
+---
+
+## 单条 TikTok 作品返回 IDENTITY_LOGIN_REQUIRED
+
+**症状。** 某一条 TikTok 作品返回 `IDENTITY_LOGIN_REQUIRED`（503），带 `details.cause: classified_content`。更早的版本报的是 `itemInfo.itemStruct.author` 处的 `UPSTREAM_CHANGED`。
+
+**它的含义。** TikTok 把这个作品标记为 classified，只返回了一个 id 和几个标记：没有作者、没有媒体、没有计数。游客得到的就是这样的回答；已登录的身份也许能拿到作品。TikTok 只用一个数字说明原因，它代表什么目前不清楚。这个回答不表示作品已经没了：不会因此冷却任何身份，已归档的那份也不会被标成已删除。列表会略去这样的作品；如果一页里除了它们什么都没有，这一页就返回这个错误。
+
+**修复。** 看 `details.authenticated`。`false`：这次用的是游客。没有登录身份的话先导入一份 TikTok 登录态 Cookie，再在请求里用 `identity` 指定那个身份——`pool.tiktok.guests_first` 开启时单条作品先派游客，所以轮换里有登录身份也不一定会派到它。媒体下载和 MCP 工具没法指定身份，所以它们通常仍然是由游客去请求。关掉 `pool.tiktok.guests_first` 只是让登录身份和游客一起轮换，并不会把这类作品专门留给登录身份。`true`：被拒的已经是登录身份，打开它的抽屉点**检查登录态**。
 
 ---
 
@@ -724,7 +738,7 @@ docker compose -p dtk -f docker/compose.yml exec api dtk fetch --raw \
 | `signing_mismatch` | 原生算法相对平台已经漂移，针对列出的平台 | 这些平台现在改走 browser-rpc 签名。带上报告开一个 issue，好把算法更新掉 |
 | `signing_native_failed` | 原生签名器无法为探测请求签名 | 这是 dtk 移植实现的缺陷，出在承载流量的那条路径上。带上报告开一个 issue |
 | `signing_reference_failed` | browser-rpc 没能产出参考签名，结论里引用了它给出的原因 | **不是原生签名器的故障**，它仍然照常服务请求。先修好 browser-rpc（见下表），再跑一次自检 |
-| `signing_build_drift` | 两边都签了名，但浏览器签名里写的平台 SDK 版本与原生签名不同（TikTok 的 `X-Dynosaur` 带着它），结论里写明了两个版本 | 原生签名器继续服务，而且有意不被停用：上次实测时平台仍接受旧版本，切换的代价比旧版本本身更大。请升级 dtk；如果最新版本仍按旧版本签名，带上报告开一个 issue |
+| `signing_build_drift` | 两边都签了名，但浏览器签名里写的平台 SDK `sdkVersion` 与原生签名不同（TikTok 的 `X-Dynosaur` 带着它），结论里写明了两个版本。旁边的 `webmssdk` 构建号和 `state` 只作为细节列出，不参与比对，因为 TikTok 会同时下发同一 `sdkVersion` 的多个构建 | 原生签名器继续服务，而且有意不被停用：上次实测时平台仍接受上一个版本，切换得不偿失。这项检查只看得到浏览器加载到的那一份，无法判断平台是否仍在下发 dtk 签名所用的版本。请升级 dtk；如果最新版本仍报告这一项，带上报告开一个 issue |
 | `signing_not_comparable` | 两边都签了名，但共有的参数里没有可判定的，或者比对本身没能运行，详情里写明是哪一种 | **这不是故障。** 原生路径不受影响，仍然照常服务请求 |
 | `signing_no_browser_rpc` | 没配 browser-rpc，因此没有第二个签名器 | 想要这项检查就设 `DTK_BROWSER_RPC_URL`。它的价值在于抢在风控率之前发现算法过期 |
 
@@ -861,6 +875,12 @@ docker compose -p dtk -f docker/compose.yml logs downloader | tail -40
 ```
 
 这个容器是一个 scratch 镜像加一个静态 Go 二进制——没有 shell，没有包管理器——所以它的健康检查是二进制自己探自己。
+
+### 下载器拒绝了请求
+
+删除媒体时返回 `INTERNAL`（500）且带 `details.cause: downloader_refused`：sidecar 在运行，也应答了，但答案是拒绝。`details.refusal` 是它的原话。`unauthorized` 说明应用和 sidecar 两侧的 `DTK_DOWNLOADER_TOKEN` 不一致；权限或只读错误是媒体卷的问题；其它情况都值得带上这句话报 bug。记录保持原样；如果一次删除多个作品，其中一部分的文件可能已经删掉了，解决原因后再删一次即可完成。
+
+5.2.0 及之前，这种情况会报成 `DOWNLOADER_UNAVAILABLE`，而在抓到作品之前就失败的下载每次删除都会遇到。
 
 ### 下载返回 `QUEUE_FULL`，`Retry-After` 是 300 秒
 

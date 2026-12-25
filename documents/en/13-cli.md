@@ -184,7 +184,7 @@ dtk fetch [OPTIONS] {url}
 | `--raw` | flag | off | Include the platform's own payload in the output |
 | `--json` | flag | off | Print only the JSON result, for piping |
 | `--identity` | string | next identity | Use this identity. **Must be the full UUID**, not the 8-character prefix the tables print |
-| `--proxy` | string | none | Proxy for the short-link expansion hop only — see below |
+| `--proxy` | string | the platform's own exit | Proxy for the short-link expansion hop only — see below |
 | `--timeout` | float | `25.0` | Seconds to wait for the platform |
 
 ```bash
@@ -216,7 +216,7 @@ ok  endpoint answered
 
 Things worth knowing before you rely on it:
 
-- **`--proxy` is not the request proxy.** It applies only to the hop that expands a short link (`v.douyin.com/...`). The platform request itself goes out through whatever proxy the chosen identity is bound to, which is what the `proxy` row of the summary reports.
+- **`--proxy` is not the request proxy.** It applies only to the hop that expands a short link (`v.douyin.com/...`). Without it that hop leaves from an exit the platform's identities use, or from the one behind `--identity`. The platform request itself goes out through whatever proxy the chosen identity is bound to, which is what the `proxy` row of the summary reports.
 - **When no identity is named, it picks the least recently used one** for that platform — the one the scheduler would have reached for next, not the healthiest.
 - **It exits 1 on any outcome that is not `ok`**, including a business error such as a deleted video. `dtk identity test` treats a business error as a pass; `fetch` does not, because you asked for data and did not get it.
 - **It archives what it parsed**, on the same terms the worker uses, when `archive.enabled` is on (it is by default). So a fetch is not read-only: it can add a row to `content_snapshots`. Archiving failures are logged and dropped rather than failing the command.
@@ -912,7 +912,7 @@ These are fine on a live instance; know what you are spending.
 | `dtk fetch` | One real platform request outside the scheduler, plus an archive row when `archive.enabled` is on |
 | `dtk proxy test` | One outbound request; writes health and geo back unless `--no-write` |
 | `dtk backup create` | Reads every exported table and gzips it. Minutes of CPU and possibly gigabytes of disk on a large archive |
-| `dtk proxy add`, `dtk proxy import` | Adds rows, and they take effect at once: short-link expansion picks a random *healthy* proxy from the whole table, and a new row counts as healthy before it has ever been probed. It cuts the other way too — once any proxy row exists and none of them is healthy, expansion fails instead of going direct, so a table of dead proxies breaks short links. Nothing *signs* requests through a new proxy until an identity is minted on it |
+| `dtk proxy add`, `dtk proxy import` | Adds rows. No request leaves through a new proxy until an identity is minted on it, with one exception: for a platform that has no identities yet, or only reserved ones, short links are expanded through a random *healthy* proxy from the whole table, and a new row counts as healthy before it has ever been probed. For such a platform, once any proxy row exists and none is healthy, expansion fails instead of going direct |
 | `dtk config set` | Applied immediately across every running process. Correct, and therefore capable of changing behaviour instantly |
 | `dtk identity mint` | Drives the heaviest container in the stack, once per identity |
 

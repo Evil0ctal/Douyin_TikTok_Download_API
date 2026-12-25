@@ -271,13 +271,28 @@ chain itself:
 1. At most 5 hops, with loop detection.
 2. Each `Location` is handed back and re-validated against the allowlist before
    anything else is requested.
-3. The expansion request carries no cookie and no signature, and leaves
-   through a healthy proxy picked at random from the pool — deliberately not a
-   leased identity, because the hop happens before the endpoint — and therefore
-   the platform and the identity — is known. An instance with no proxies
-   configured expands directly from the host; one whose proxies all exist but
-   are unhealthy refuses the expansion rather than falling back to the host
-   address.
+3. The expansion request carries no cookie and no signature, and leaves from an
+   exit the platform's own requests already use. The short link's host says which
+   platform that is, so the exit is drawn from that platform's identities: the
+   proxy one is bound to, or the host address for an identity with no proxy. It
+   is deliberately not a leased identity, because which one will serve the request
+   is not known until the link has been followed.
+4. The host address is used only when an identity of that platform already sends
+   from it, or when no proxies are configured at all. If every proxy the
+   platform's identities are bound to is unhealthy, the expansion is refused. A
+   platform with no identities yet, or only ones reserved for the requests that
+   name them, is given a random healthy proxy, never the host while proxies exist.
+5. An exit gives way to another, three at most, only when the link was certainly
+   not sent: nothing connects, the proxy refuses the tunnel or closes the
+   connection during the SOCKS handshake, or TLS to the platform fails or times
+   out. Any other failure ends the expansion, including a proxy that goes silent
+   during the handshake and a platform that never answers the request, which are
+   cut off within 20 seconds: the platform may have seen the link, and the same
+   link from two addresses would tie the two together. Once a hop has been
+   answered, the later hops on that platform stay on its exit.
+6. A request that carries its own `?proxy=` is expanded through that proxy, and
+   one pinned with `?identity=` from that identity's exit, even while its proxy is
+   marked unhealthy. Neither is moved to another exit.
 
 If the client followed redirects itself, the first off-allowlist host would
 already have been contacted by the time anyone looked.

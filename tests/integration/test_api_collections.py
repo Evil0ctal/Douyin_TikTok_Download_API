@@ -22,6 +22,7 @@ from sqlalchemy import select
 from dtk.core.db import session_scope
 from dtk.core.types import Scope
 from dtk.db.models import ArchivedContent, Collection, CollectionItem, MediaDownload
+from dtk.services import downloads
 from tests.integration import test_api_support as support
 from tests.integration.test_api_support import (
     anonymous_client,
@@ -353,6 +354,25 @@ async def test_delete_refuses_rather_than_orphan_the_bytes(client: Any) -> None:
     async with session_scope() as session:
         assert len((await session.scalars(select(ArchivedContent))).all()) == 1
         assert len((await session.scalars(select(MediaDownload))).all()) == 1
+
+
+async def test_delete_is_not_blocked_by_an_attempt_that_never_fetched(client: Any) -> None:
+    """#854: its directory is a placeholder with nothing in it.
+
+    No sidecar is configured here, which is the point: there are no bytes to
+    reach, so the post and both kinds of record go without one.
+    """
+    await signed_in(client)
+    await archive_posts("7001")
+    async with session_scope() as session:
+        download = await downloads.create_pending(session, platform="douyin", content_id="7001")
+        await downloads.fail(session, download.id, "this instance has not archived that post")
+
+    body = envelope(await client.post("/api/v1/archive/delete", json={"items": refs("7001")}))
+
+    assert body["data"] == {"deleted": 1, "downloads_removed": 1, "freed_bytes": 0}
+    async with session_scope() as session:
+        assert (await session.scalars(select(MediaDownload))).all() == []
 
 
 async def test_delete_with_media_false_keeps_the_download_record(client: Any) -> None:

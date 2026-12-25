@@ -43,9 +43,10 @@ produce a permanent switch on the first sample:
 * **msToken** is per-identity. Not compared - and pinned before sampling, see
   :data:`SHADOW_MS_TOKEN`, so both signers sign the same bytes.
 * **X-Dynosaur** seals a per-call key and clock, so no two agree byte for byte,
-  but it names the webmssdk build that signed it, and both sides must name the
-  one tiktok.com serves. A different build is :attr:`Comparison.DRIFT`:
-  reported, never switched on - see :class:`SdkBuildComparator`.
+  but it names the sdkVersion it was signed as, and both sides must name the
+  same one. A different one is :attr:`Comparison.DRIFT`: reported, never
+  switched on. The scm version and state hash beside it are printed and not
+  judged - see :class:`SdkBuildComparator`.
 * TikTok's **X-Bogus** is the constant ``1`` on both sides and is not compared;
   until X-Dynosaur was, a match on it was TikTok's only verdict, and the
   self-check reported "native and browser signatures agree" on the strength of
@@ -86,7 +87,6 @@ from dtk.signing.base import (
 from dtk.signing.native.abogus import is_decode_problem, structure_error
 from dtk.signing.native.tiktok_sign import (
     DYNOSAUR_PARAM,
-    UNSETTLED_STATE_HASH,
     SdkBuild,
     read_build,
 )
@@ -116,10 +116,10 @@ class Comparison(StrEnum):
     MATCH = "match"
     MISMATCH = "mismatch"
     SKIPPED = "skipped"
-    #: The same algorithm, stamped as a different build of the platform's SDK.
+    #: The same algorithm, stamped as a different version of the platform's SDK.
     #: Reported and never acted on: a MISMATCH moves the platform onto
-    #: browser-rpc, and for TikTok that is the wrong answer to a build bump -
-    #: tiktok.com accepted the previous build's signatures (and invented ones)
+    #: browser-rpc, and for TikTok that is the wrong answer to a version bump -
+    #: tiktok.com accepted the previous version's signatures (and invented ones)
     #: when it was measured, while browser-rpc's own item_list signatures are
     #: refused for their ub_code. Switching would trade a fingerprint tell for
     #: an outage.
@@ -223,18 +223,29 @@ class XBogusComparator(ExactComparator):
 
 
 class SdkBuildComparator:
-    """X-Dynosaur: do both signers stamp the same webmssdk build?
+    """X-Dynosaur: do both signers stamp the same sdkVersion?
 
     The seal carries a per-call key, a clock and a nonce, so two X-Dynosaurs of
-    one request never agree byte for byte - but the payload names the build that
-    produced it, and the browser's names the build tiktok.com is serving right
-    now. That is the drift that happened unseen: the page moved to 2.0.0.569
-    while the native signer kept stamping 2.0.0.561, and nothing at runtime
-    noticed (see :data:`dtk.signing.native.tiktok_sign.SDK_VERSION`).
+    one request never agree byte for byte - but the payload names the SDK that
+    produced it. That is the drift that happened unseen: the page moved to
+    sdkVersion 5.3.3 while the native signer kept stamping 5.3.2, and nothing at
+    runtime noticed (see :data:`dtk.signing.native.tiktok_sign.SDK_VERSION`).
 
-    A build that differs is :attr:`Comparison.DRIFT`, not a mismatch; the enum
-    says why. A browser page in its first seconds seals the empty-string state
-    hash where the build's belongs, so that one value is not held against us.
+    The scm version and the state hash used to be held against us as well, which
+    told deployments on the latest release that they had drifted (#852, #857).
+    Neither says the algorithm moved. Measured on 2026-12-24/25: TikTok serves
+    several builds at once, 2.0.0.569 from the US CDN and 1.0.0.421/422/423 from
+    the non-US one, all sdkVersion 5.3.3 in the same envelope; and the state
+    hash follows a blob the page fetches, not the bundle (see
+    :data:`dtk.signing.native.tiktok_sign.VM_STATE_HASH`).
+
+    The cost: a bump that moves only the scm version is no longer flagged, and
+    1.0.0.421/422/423 show that such bumps happen. Every bump of the 2.0.0.x line
+    this module follows moved sdkVersion too (5.3.1, 5.3.2, 5.3.3), which is a
+    reason to accept that and not a guarantee.
+
+    A version that differs is :attr:`Comparison.DRIFT`, not a mismatch; the enum
+    says why.
     """
 
     def compare(self, native: str, remote: str) -> Comparison:
@@ -282,10 +293,8 @@ def _any_agent(fingerprint: SigningFingerprint) -> StaticFingerprint:
 
 
 def same_build(ours: SdkBuild, theirs: SdkBuild) -> bool:
-    """Whether two builds agree, not counting a page that had not settled."""
-    if (ours.sdk_version, ours.scm_version) != (theirs.sdk_version, theirs.scm_version):
-        return False
-    return theirs.vm_state_hash in (ours.vm_state_hash, UNSETTLED_STATE_HASH)
+    """Whether two builds share an sdkVersion; :class:`SdkBuildComparator` says why only that."""
+    return ours.sdk_version == theirs.sdk_version
 
 
 def describe_build(build: SdkBuild) -> str:

@@ -389,13 +389,13 @@ Every failure is the same envelope with `success: false`. Branch on `error.code`
 | `RATE_LIMITED` | 429 | **yes** | Too many requests; honour `retry_after` |
 | `SETUP_TOKEN_INVALID` | 403 | no | The first-run token is wrong or spent |
 | `NOT_CONFIGURED` | 501 | no | This deployment never had that optional component |
-| `INTERNAL` | 500 | **yes** | Unexpected; quote `X-Request-ID` in a bug report |
-| `UPSTREAM_RISK_CONTROL` | 502 | **yes** | The platform flagged the request; the identity is cooling down |
+| `INTERNAL` | 500 | **yes** | Unexpected; quote `X-Request-ID` in a bug report. `details.cause: downloader_refused` is the media sidecar answering and refusing, in its own words in `details.refusal`; see [Troubleshooting](./14-troubleshooting.md#the-downloader-refused-a-request) |
+| `UPSTREAM_RISK_CONTROL` | 502 | **yes** | The platform flagged the request; the identity is cooling down. `details.classification_rule` names the rule the response matched - see [below](#classification_rule) |
 | `UPSTREAM_CHANGED` | 502 | no | The platform's response no longer matches the parser; `details.path` names the field. Report it |
 | `SIGNING_FAILED` | 502 | **yes** | Signing failed; the algorithm may be out of date. `details.cause: user_agent_mismatch` says otherwise: the identity's User-Agent is not browser-rpc's, and it could not be signed natively - a retry succeeds only if it is served by another identity; see [Troubleshooting](./14-troubleshooting.md#browser-rpc-refusals-in-the-api-and-worker-logs) |
 | `UPSTREAM_UNREACHABLE` | 502 | **yes** | Every attempt failed on the network before the platform answered; `details.proxied` says whether the last one went through a proxy. Usually this host's egress, not the platform |
 | `IDENTITY_POOL_EXHAUSTED` | 503 | **yes** | No identity free; `retry_after` estimates the recovery |
-| `IDENTITY_LOGIN_REQUIRED` | 503 | no | The request needs a logged-in identity and rotation has none - later pages of a Douyin author's posts, and every page of a Douyin author's likes. `details.cooling` counts the logged-in ones cooling down. Fixed by importing one, not by retrying; see [Identities](./06-identities-and-proxies.md#what-needs-a-logged-in-identity) |
+| `IDENTITY_LOGIN_REQUIRED` | 503 | no | The request needs a logged-in identity and rotation has none - later pages of a Douyin author's posts, and every page of a Douyin author's likes. `details.cooling` counts the logged-in ones cooling down. Fixed by importing one, not by retrying; see [Identities](./06-identities-and-proxies.md#what-needs-a-logged-in-identity). With `details.cause: classified_content`, TikTok withheld [a single post](./14-troubleshooting.md#identity_login_required-on-a-single-tiktok-post) from the identity that asked. |
 | `ENDPOINT_CIRCUIT_OPEN` | 503 | **yes** | This endpoint is paused after repeated failures |
 | `QUEUE_FULL` | 503 | **yes** | The queue is at its ceiling |
 | `DOWNLOADER_UNAVAILABLE` | 503 | **yes** | The media sidecar is running somewhere and did not answer |
@@ -410,6 +410,22 @@ Codes that clear on their own carry `retry_after` (seconds) inside `error`, **an
 ### `retryable`
 
 The `retryable` boolean appears on a **task's stored error** (`GET /api/v1/tasks/{task_id}` → `data.error.retryable`) and in the OpenAPI error schema. A top-level envelope error carries the code, and the table above is what that code means. A client that branches on the code needs nothing else; an agent reading a task result gets the flag spelled out so it does not have to carry the table.
+
+### `classification_rule`
+
+An `UPSTREAM_RISK_CONTROL` error says which of dtk's classification rules the response matched, both in the envelope and in a task's stored error:
+
+```json
+{
+  "code": "UPSTREAM_RISK_CONTROL",
+  "details": {
+    "endpoint": "tiktok.author_posts",
+    "classification_rule": "signature.rejected"
+  }
+}
+```
+
+It is the same name the Logs page shows, for a caller that cannot read the log. `signature.refused` and `signature.rejected` mean the platform did not accept how the request was signed, so they are no reason to flag the proxy as faulty; every rule is listed in [Troubleshooting](./14-troubleshooting.md#identities-go-cooling-immediately). It is how dtk read the response, not a confirmed cause on the platform's side. The field is left out when no rule is known, and new rules can appear, so treat a name you do not recognise like a missing one.
 
 ### The codes a client must handle
 
@@ -492,13 +508,14 @@ Sends the request as one named identity and no other. The case it exists for is 
 - The id is checked at submission for existence, retirement and platform, so a mistyped uuid is an immediate `400` or `404` naming the field rather than a task that queues, runs and fails. A retired identity is refused explicitly — retirement wipes the ciphertext, so there is no jar left to sign with.
 - A pinned request **neither reads nor writes the response cache** and is never joined to an unpinned task.
 - It gets **one** transport attempt instead of three. Retrying is only worth anything because the next attempt lands on a different identity behind a different exit; pinned, three attempts would just drain one identity's token bucket.
+- A short link is expanded from that identity's own exit too.
 - The identity id is echoed back in the result metadata as `identity_id` — only when you named it.
 
 See [Identities and proxies](./06-identities-and-proxies.md).
 
 ### `?proxy=<url>`
 
-Sends the upstream request through an egress **you** supply, replacing the identity's own exit.
+Sends the upstream request through an egress **you** supply, replacing the identity's own exit. When the link is a short one, the hop that expands it goes through the same proxy, and is not retried through the instance's own exits if yours cannot connect.
 
 - Refused unless an administrator sets `security.request_proxy` to `public` or `any`. The default is `deny`, and an unrecognised value is treated as `deny` — a typo in configuration must not be the thing that opens a network.
 - `public` accepts only publicly routable destinations. A proxy given by name is resolved, every address it answers with must be public, and the request is dialled at the address that was checked rather than at the name — so `http://proxy.example.com:8080` is sent on as `http://<its address>:8080`. An `https` proxy keeps its name, because its certificate is verified against it. `any` accepts loopback and private ranges too and is only coherent when every API key holder is already trusted with the network the instance runs in.

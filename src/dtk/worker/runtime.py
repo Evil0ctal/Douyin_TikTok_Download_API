@@ -318,8 +318,7 @@ async def build_runtime(
         options=worker_options,
         operations=operations,
         # A short link is expanded before an identity is chosen, so that hop
-        # takes its own egress from the proxy pool rather than leaving from
-        # this host's own address.
+        # looks up the exits the platform's identities use and takes one.
         egress=PoolEgress(cipher),
     )
 

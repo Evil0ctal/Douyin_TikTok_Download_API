@@ -33,11 +33,20 @@ from fastapi.responses import JSONResponse
 
 from dtk.api import envelope, request_proxy
 from dtk.api.deps import Principal, enforce_rate_limit
-from dtk.core.errors import ForbiddenScope, InvalidParam, InvalidUrl, NotFound
+from dtk.core.errors import (
+    DownloaderDown,
+    DtkError,
+    ForbiddenScope,
+    Internal,
+    InvalidParam,
+    InvalidUrl,
+    NotFound,
+)
 from dtk.core.logging import get_logger
 from dtk.core.types import IdentityState, Language, Platform, Scope, UserRole
 from dtk.db.models import Identity
 from dtk.db.repositories import AuditRepository
+from dtk.media.client import DownloaderRefused, DownloaderUnavailable
 from dtk.urls import is_private_host
 
 log = get_logger(__name__)
@@ -176,6 +185,26 @@ def page(
         cursor={"next": cursor, "has_more": has_more},
         extra=extra,
     )
+
+
+#: The ``details.cause`` of a request the media sidecar answered with a 4xx,
+#: which has its own message in the error catalogue.
+DOWNLOADER_REFUSED: Final = "downloader_refused"
+
+
+def downloader_error(exc: DownloaderUnavailable, unanswered: str) -> DtkError:
+    """What to tell the caller when a delete sent to the media sidecar failed.
+
+    ``unanswered`` is the sentence for a sidecar that is down. A 4xx is not
+    that: the container is up, and what it refused is something this instance
+    composed - a path, or the token the two share - so it is this instance's
+    fault to report, with the sidecar's own words, and never the caller's. It
+    also makes no claim that nothing was deleted: the sidecar works through a
+    list, and what came before the path it refused is already gone.
+    """
+    if isinstance(exc, DownloaderRefused) and exc.status < 500:
+        return Internal(str(exc), details={"cause": DOWNLOADER_REFUSED, "refusal": exc.refusal})
+    return DownloaderDown(unanswered)
 
 
 # --------------------------------------------------------------------------
@@ -552,6 +581,7 @@ def iso(value: datetime | None) -> str | None:
 __all__ = [
     "DEFAULT_ADMIN_PAGE_SIZE",
     "DEFAULT_PAGE_SIZE",
+    "DOWNLOADER_REFUSED",
     "FORWARDED_ALLOW_IPS_ENV",
     "MAX_ADMIN_PAGE_SIZE",
     "MAX_PAGE_SIZE",
@@ -564,6 +594,7 @@ __all__ = [
     "client_ip",
     "client_ip_is_trustworthy",
     "config_value",
+    "downloader_error",
     "guard",
     "handles_credentials",
     "has_scope",

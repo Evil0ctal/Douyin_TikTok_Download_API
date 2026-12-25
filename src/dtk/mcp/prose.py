@@ -69,11 +69,26 @@ def _sentence(text: str | None) -> str:
     return stripped if stripped[-1] in ".!?" else stripped + "."
 
 
-def _retry_sentence(code: ErrorCode, retry_after: int | None) -> str:
+def _retry_sentence(
+    code: ErrorCode, retry_after: int | None, details: dict[str, Any] | None = None
+) -> str:
     if code is ErrorCode.UPSTREAM_CHANGED:
         return (
             "Retrying will not help: this is a parser bug in dtk, not something a "
             "different request can work around."
+        )
+    if code is ErrorCode.IDENTITY_LOGIN_REQUIRED and "content_id" in (details or {}):
+        # One post, refused after it was asked for: there is no first page to
+        # point at, and a login may be there already - sent, or passed over for
+        # a guest.
+        if (details or {}).get("authenticated"):
+            return (
+                "Retrying will not help: a signed-in identity was the one refused, so an "
+                "operator should check whether its login has expired."
+            )
+        return (
+            "Retrying will not help unless a signed-in identity is the one that asks; "
+            "an operator may have to import a logged-in cookie for this platform."
         )
     if code is ErrorCode.IDENTITY_LOGIN_REQUIRED:
         # Not "the request has to change": it is a fine request this instance
@@ -87,6 +102,18 @@ def _retry_sentence(code: ErrorCode, retry_after: int | None) -> str:
     if retry_after:
         return f"This is retryable: back off for about {retry_after} seconds, then try again."
     return "This is retryable: back off briefly, then try again."
+
+
+def _rule_sentence(code: ErrorCode, details: dict[str, Any]) -> str:
+    """Which classification rule a refusal matched, when the failure says.
+
+    Prose is all an agent receives, so a name left in ``details`` never reaches
+    it. Worded as dtk's own reading: the rule is not a confirmed cause.
+    """
+    rule = details.get("classification_rule")
+    if code is not ErrorCode.UPSTREAM_RISK_CONTROL or not isinstance(rule, str) or not rule:
+        return ""
+    return f"It matched dtk's classification rule {rule}."
 
 
 def describe_health(health: EndpointHealth | None, *, now: datetime | None = None) -> str:
@@ -133,11 +160,11 @@ def describe(
     if retry_after is not None:
         args["retry_after"] = retry_after
 
-    parts = [_sentence(message) or render(code, TOOL_LANGUAGE, **args)]
+    parts = [_sentence(message) or render(code, TOOL_LANGUAGE, **args), _rule_sentence(code, args)]
     if endpoint and health is None:
         parts.append(f"This was the {endpoint} endpoint.")
     parts.append(describe_health(health, now=now))
-    parts.append(_retry_sentence(code, retry_after))
+    parts.append(_retry_sentence(code, retry_after, details))
     parts.append(f"(error code {code.value})")
     return " ".join(part for part in parts if part)
 

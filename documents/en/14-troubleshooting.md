@@ -78,6 +78,7 @@ docker compose -p dtk -f docker/compose.yml exec api dtk diagnose \
 | `NOT_FOUND` for a post you can open in a browser | [NOT_FOUND on a post that exists](#not_found-on-a-post-that-exists) |
 | `UPSTREAM_RISK_CONTROL` | [UPSTREAM_RISK_CONTROL](#upstream_risk_control) |
 | An author's newest posts are missing, `IDENTITY_LOGIN_REQUIRED` on the next page | [An author's newest posts are missing, or the next page will not load](#an-authors-newest-posts-are-missing-or-the-next-page-will-not-load) |
+| `IDENTITY_LOGIN_REQUIRED` on one TikTok post | [IDENTITY_LOGIN_REQUIRED on a single TikTok post](#identity_login_required-on-a-single-tiktok-post) |
 | An imported login is never used, while guests do all the work | [An imported login sits idle](#an-imported-login-sits-idle) |
 | `UPSTREAM_UNREACHABLE`, or a proxy was added and nothing changed | [UPSTREAM_UNREACHABLE, and a platform this server cannot reach](#upstream_unreachable-and-a-platform-this-server-cannot-reach) |
 | `SIGNING_FAILED`, or empty responses with no error | [Signature errors and the signing self-check](#signature-errors-and-the-signing-self-check) |
@@ -140,7 +141,7 @@ Read from `src/dtk/core/errors.py`. "Retryable" is what the code itself declares
 | `MEDIA_WITHHELD` | 403 | no | A TikTok Shop video: TikTok's web API gives out no media for it, to a guest or a signed-in account. Its details still parse; importing a login does not help |
 | `RATE_LIMITED` | 429 | yes | Abuse protection tripped. Also what a login lockout returns |
 | `IDENTITY_POOL_EXHAUSTED` | 503 | yes | No identity could be leased in time |
-| `IDENTITY_LOGIN_REQUIRED` | 503 | no | The request needs a logged-in identity and rotation has none - see below for [a Douyin author's posts](#an-authors-newest-posts-are-missing-or-the-next-page-will-not-load) |
+| `IDENTITY_LOGIN_REQUIRED` | 503 | no | The request needs a logged-in identity and rotation has none - see below for [a Douyin author's posts](#an-authors-newest-posts-are-missing-or-the-next-page-will-not-load) - or TikTok withheld [a single post](#identity_login_required-on-a-single-tiktok-post) from the identity that asked |
 | `ENDPOINT_CIRCUIT_OPEN` | 503 | yes | The endpoint is paused after failures across several identities |
 | `UPSTREAM_RISK_CONTROL` | 502 | yes | The platform refused this identity; it has been cooled |
 | `UPSTREAM_CHANGED` | 502 | no | The platform response no longer matches what the parser expects. `details.path` names the field |
@@ -156,7 +157,7 @@ Read from `src/dtk/core/errors.py`. "Retryable" is what the code itself declares
 | `CANCELLED` | 409 | no | Somebody stopped this task. Retrying ignores them |
 | `METHOD_NOT_ALLOWED` | 405 | no | Wrong HTTP method for this path |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | no | Wrong request body media type |
-| `INTERNAL` | 500 | yes | An unexpected failure. Check the server logs; a repeated one is a bug worth reporting |
+| `INTERNAL` | 500 | yes | An unexpected failure. Check the server logs; a repeated one is a bug worth reporting. With `details.cause: downloader_refused`, see [below](#the-downloader-refused-a-request) |
 
 `NOT_CONFIGURED` and `DOWNLOADER_UNAVAILABLE` look similar and are deliberately different: the first is a permanent property of the install ("there is no downloader here"), the second is a service that is down ("the downloader exists and did not answer"). They want opposite things from the caller.
 
@@ -408,7 +409,9 @@ The console's **Identities** page (`/identities`) shows the same with health, an
 
 **One deliberate behaviour worth knowing:** when *every* live identity for a platform is failing, the filler holds the level rather than minting more. That is a platform-wide event, not a shortage, and adding five fresh visitors during an incident is the loudest signal this deployment could possibly send.
 
-**Short links have their own version of this.** Expanding `v.douyin.com/…` or `vm.tiktok.com/…` needs an egress, and it goes through a proxy like everything else. With no proxies configured at all it expands directly from this host. With proxies configured but all unhealthy, expansion raises `IDENTITY_POOL_EXHAUSTED` with `details.reason = no_healthy_egress` — falling back to the host address is the one answer that would leak something new.
+**Short links have their own version of this.** Expanding `v.douyin.com/…` or `vm.tiktok.com/…` leaves from an exit that platform's identities use: the proxy they are bound to, or this host for identities with no proxy. When every proxy they are bound to is unhealthy, expansion raises `IDENTITY_POOL_EXHAUSTED` with `details.reason = no_healthy_egress` — falling back to the host address, or to a proxy that platform has never seen, is the one answer that would leak something new.
+
+`INTERNAL` with `details.reason = expand_failed` means the hop itself failed, after up to three of those exits if they could not connect. A healthy proxy is one that reached the probe's test address, which does not prove it can reach Douyin or TikTok: check that the platform's identities are bound to proxies that can. Up to 5.2.0 every short link left through a random healthy proxy whatever the identities used, so one that could not reach the platform broke short links even for identities that fetch directly.
 
 ---
 
@@ -432,6 +435,7 @@ A business error — a deleted post, a private profile — changes nothing about
 | `payload.withheld` | 200, intact envelope, the payload key present and empty | The envelope survived, the content was withheld |
 | `payload.bare_envelope` | 200 whose body is a status field and nothing else | A systematic refusal that used to look like a successful parse |
 | `envelope.risk_code` | Body-level status `10000` | TikTok's verification envelope |
+| `platform.risk_marker` | A 200 no rule above matched, with a verification block or an emptied payload in the JSON | The refusal is inside a body the platform calls a success |
 
 **Fix, by cause.**
 
@@ -657,7 +661,7 @@ docker compose -p dtk -f docker/compose.yml exec api dtk fetch --raw \
 
 **What does *not* trigger it.** A deleted post, a private profile, an author id nobody has, an HTTP 400/404/410/451, an endpoint that has measured its own silence (Douyin's `author_likes` answers a private likes list with zero bytes), and an empty payload the platform *explained* with a `filter_detail`. All of those are business errors and cost the identity nothing.
 
-**Fix.** Read the rule in the Logs page's `error_code` column first, then:
+**Fix.** Read the rule first - `details.classification_rule` in the error itself, or the Logs page's `error_code` column - then:
 
 - Signature rules → [Signature errors](#signature-errors-and-the-signing-self-check). Nothing about the identities will fix it.
 - Real challenge markers on one identity → let it cool; it returns on its own. Repeatedly, on one identity → retire it.
@@ -685,6 +689,32 @@ If `details.cooling` is above zero you already have one and it is resting: wait,
 or open its drawer and **Check the login** - a lapsed session is refused like a
 guest. A logged-in account paged fast through many authors gets refused too;
 slow down, or add accounts.
+
+---
+
+## IDENTITY_LOGIN_REQUIRED on a single TikTok post
+
+**Symptom.** One TikTok post answers `IDENTITY_LOGIN_REQUIRED` (503) with
+`details.cause: classified_content`. Earlier builds reported `UPSTREAM_CHANGED`
+at `itemInfo.itemStruct.author`.
+
+**What it means.** TikTok marks the post as classified and sent only an id and
+flags in its place: no author, no media, no counts. A guest is answered that
+way; a signed-in identity may be given the post. TikTok states the reason only
+as a number, and what it stands for is not known. The answer does not mean the
+post is gone: no identity is cooled for it, and an archived copy is not marked
+deleted. Lists leave such a post out, and a page holding nothing else answers
+this error.
+
+**Fix.** Read `details.authenticated`. `false`: a guest asked. Import a
+logged-in TikTok cookie if you have none, then name that identity in the request
+with `identity` - single posts go to guests first while
+`pool.tiktok.guests_first` is on, so a login in rotation is not necessarily the
+one sent. Media downloads and MCP tools cannot name an identity, so for them a
+guest is normally still the one that asks. Turning `pool.tiktok.guests_first`
+off only puts logins and guests in one rotation; it does not reserve such posts
+for a login. `true`: a signed-in identity was refused; open its drawer and
+**Check the login**.
 
 ---
 
@@ -736,7 +766,7 @@ Step 5 signs the same request twice — once with the native algorithm, once thr
 | `signing_mismatch` | The native algorithm has drifted from the platform's, for the named platforms | Those platforms now sign through browser-rpc. Open an issue with the report attached so the algorithm can be updated |
 | `signing_native_failed` | The native signer could not sign the probe request | A fault in dtk's port, on the path that serves traffic. Open an issue with the report attached |
 | `signing_reference_failed` | browser-rpc could not produce the reference signature; the finding quotes its reason | **Not a fault in the native signer**, which still serves requests. Fix browser-rpc (see below) and run the check again |
-| `signing_build_drift` | Both signed, and the browser's signature names a different build of the platform's SDK than the native one (TikTok's `X-Dynosaur` carries it); the finding names both | The native signer keeps serving and is deliberately not switched off: the platform accepted the previous build when last measured, and switching would cost more than the stale build does. Update dtk; if the latest release still signs as the old build, open an issue with the report attached |
+| `signing_build_drift` | Both signed, and the browser's signature names a different `sdkVersion` of the platform's SDK than the native one (TikTok's `X-Dynosaur` carries it); the finding names both. The `webmssdk` build number and `state` beside it are printed as detail and not compared, because TikTok serves several builds of one `sdkVersion` at once | The native signer keeps serving and is deliberately not switched off: the platform accepted the previous version when last measured, and switching would cost more than it saves. The check only sees the copy the browser loaded, so it cannot tell whether the platform still ships the version dtk signs as. Update dtk; if the latest release still reports this, open an issue with the report attached |
 | `signing_not_comparable` | Both signed, but nothing they share can be judged, or the comparison could not run; the details say which | **Not a fault.** The native path is unaffected and still serves requests |
 | `signing_no_browser_rpc` | browser-rpc is not configured, so there is no second signer | Set `DTK_BROWSER_RPC_URL` if you want this check. It is what detects a stale algorithm *before* the risk rate does |
 
@@ -878,6 +908,12 @@ docker compose -p dtk -f docker/compose.yml logs downloader | tail -40
 ```
 
 The container is a scratch image with one static Go binary — no shell, no package manager — so its healthcheck is the binary probing itself.
+
+### The downloader refused a request
+
+`INTERNAL` (500) with `details.cause: downloader_refused` when deleting media: the sidecar is up and answered no. `details.refusal` is its own sentence. `unauthorized` means `DTK_DOWNLOADER_TOKEN` differs between the app and the sidecar. A permission or read-only error is the media volume. Anything else is a bug worth reporting, with that sentence. The records are left as they were; if several posts were being deleted, the files of some may already be gone, and deleting again once the cause is fixed finishes the job.
+
+Up to 5.2.0 this was reported as `DOWNLOADER_UNAVAILABLE`, and a download that failed before its post was fetched always hit it.
 
 ### `QUEUE_FULL` on a download, with a 300-second `Retry-After`
 

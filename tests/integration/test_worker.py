@@ -270,12 +270,16 @@ async def test_a_queued_task_runs_and_is_stored_as_done(db_engine, redis_client)
 
 async def test_a_failing_task_is_stored_as_failed_with_a_serialized_error(db_engine, redis_client):
     task_id = await _submit()
-    worker = make_worker(StubFetch(error=UpstreamRiskControl("blocked", retry_after=60)))
+    details = {"endpoint": "douyin.content_detail", "classification_rule": "signature.refused"}
+    worker = make_worker(
+        StubFetch(error=UpstreamRiskControl("blocked", retry_after=60, details=details))
+    )
 
     try:
         row = await _run_until_state(worker, task_id, TaskState.FAILED)
         assert row.error["code"] == ErrorCode.UPSTREAM_RISK_CONTROL.value
         assert row.error["retry_after"] == 60
+        assert row.error["details"] == details
         assert row.result is None
     finally:
         await _drop_task(task_id)
@@ -887,6 +891,53 @@ async def test_the_direct_egress_takes_one_identity_once_the_proxies_are_taken(
     snapshot = await mint_log.snapshot()
     assert snapshot["skips"]["douyin"]["reason"] == "no_free_proxy"
     assert [entry["reason"] for entry in snapshot["recent"]] == ["minted"]
+
+
+async def test_a_short_link_is_told_where_each_live_identity_leaves_from(
+    db_engine, redis_client, cleanup_identities, cleanup_proxies
+):
+    """#855 against the real tables: the join, the NULL proxy that means this
+    host, and the NULL rotation list that means every endpoint."""
+    from dtk.db.repositories import IdentityRepository
+
+    cipher = Cipher(SECRET)
+    pool = IdentityPool(cipher)
+    proxy_id = await _make_proxy(cipher)
+    cleanup_proxies.append(proxy_id)
+
+    async def add(platform: Platform, bound_to: uuid.UUID | None) -> uuid.UUID:
+        async with session_scope() as session:
+            identity_id = await pool.add(
+                session,
+                platform=platform,
+                cookies={"ttwid": "abc"},
+                fingerprint=Fingerprint(browser_family=BrowserFamily.CHROME, browser_major=131),
+                source=IdentitySource.MINTED,
+                proxy_id=bound_to,
+            )
+        cleanup_identities.append(identity_id)
+        return identity_id
+
+    bound = await add(Platform.DOUYIN, proxy_id)
+    direct = await add(Platform.DOUYIN, None)
+    reserved = await add(Platform.DOUYIN, None)
+    retired = await add(Platform.DOUYIN, None)
+    elsewhere = await add(Platform.TIKTOK, None)
+    async with session_scope() as session:
+        _require(await session.get(Identity, reserved), "reserved").rotation_endpoints = []
+        await pool.retire(session, str(retired), reason="test")
+
+    async with session_scope() as session:
+        exits = await IdentityRepository(session).list_exits(Platform.DOUYIN)
+        # Another test may have left identities of its own behind.
+        ours = {e.identity_id: e for e in exits if e.identity_id in cleanup_identities}
+
+        assert set(ours) == {bound, direct, reserved}
+        assert elsewhere not in ours
+        assert _require(ours[bound].proxy, "the bound proxy").id == proxy_id
+        assert ours[direct].proxy is None
+        assert ours[direct].state == IdentityState.ACTIVE.value
+        assert [ours[i].rotation_endpoints for i in (bound, direct, reserved)] == [None, None, []]
 
 
 async def test_a_failing_mint_records_the_reason_and_the_backoff(db_engine, redis_client):

@@ -38,9 +38,9 @@ from dtk.api.routes.schemas import (
     ContentSelection,
     RecheckRequest,
 )
-from dtk.api.routes.support import ok
+from dtk.api.routes.support import downloader_error, ok
 from dtk.core.db import session_scope
-from dtk.core.errors import DownloaderDown, NotConfigured, NotFound
+from dtk.core.errors import NotConfigured, NotFound
 from dtk.core.logging import get_logger
 from dtk.core.types import (
     PLATFORM_READ_SCOPES,
@@ -765,12 +765,12 @@ async def delete_archived(
             removed = await client.delete(directories)
             freed = int(removed.get("freed_bytes") or 0)
         except DownloaderUnavailable as exc:
-            # Same reasoning, one step later: the sidecar exists and did not
-            # answer. Refusing leaves everything as it was, which is recoverable;
-            # proceeding would not be.
+            # Same reasoning, one step later: the sidecar exists and did not do
+            # it. Stopping here leaves every record as it was, which is
+            # recoverable; proceeding would not be.
             log.warning("archive.delete.downloader_failed", error=str(exc)[:200])
-            raise DownloaderDown(
-                "the media downloader did not answer, so nothing was deleted"
+            raise downloader_error(
+                exc, "the media downloader did not answer, so nothing was deleted"
             ) from exc
         finally:
             await client.aclose()

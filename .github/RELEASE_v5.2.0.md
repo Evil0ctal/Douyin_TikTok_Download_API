@@ -27,8 +27,14 @@ bash install/install.sh --upgrade # install/install.zh.sh for the Chinese one
 It checks out `v5.2.0`, pulls 5.2.0, rebuilds browser-rpc, backs the
 database up, migrates, restarts and writes `DTK_IMAGE_TAG=5.2.0` into `.env`
 itself; there is nothing to edit. **Keep that backup if you might want your
-Bilibili data back**: migration 0017 deletes it, and the backup is the only
-copy left. Do not pass `--no-backup` this time.
+Bilibili history back.** A backup carries the content snapshots - the
+collected data itself - with your settings and API keys, and migration 0017
+deletes the Bilibili ones from the database, so that backup is the only copy
+left. Do not pass `--no-backup` this time. What no backup carries -
+identities, unless asked for, and the archived posts and authors, downloads,
+transcriptions, collection items and watchlist - is gone for good; see "What is in
+a backup, and what is not" in the
+[operations guide](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/en/10-operations.md).
 
 **If you edited the compose file** - bind mounts instead of the named volumes,
 on Unraid for example - add these read-only mounts next to the ones you have,
@@ -72,8 +78,9 @@ nothing else. Your Douyin and TikTok data is untouched.
 - **Migration 0017 deletes your Bilibili data**: identities and their history,
   archived posts and authors, snapshots, downloads, transcriptions, collection
   items, watchlist entries, request log rows, tasks and the `pool.bilibili.*`
-  settings. The downgrade restores the schema, not the data; the backup is the
-  way back. Media files already downloaded stay on disk under `bilibili/` in the
+  settings. The downgrade restores the schema, not the data. A backup from
+  before the upgrade keeps the Bilibili content snapshots and `pool.bilibili.*`
+  settings; nothing keeps the rest. Media files already downloaded stay on disk under `bilibili/` in the
   media volume. To delete them, with the default named volume:
   `docker run --rm -v dtk_media-data:/media alpine rm -rf /media/bilibili`.
 - **Multi-part downloads are gone.** Only Bilibili uploads a video in parts, so
@@ -151,7 +158,7 @@ cd /opt/dtk && git pull           # 或 ~/dtk，装在哪就在哪
 bash install/install.zh.sh --upgrade # 英文版用 install/install.sh
 ```
 
-它会 checkout `v5.2.0`、拉取 5.2.0、重新构建 browser-rpc、备份数据库、迁移、重启，并自己把 `DTK_IMAGE_TAG=5.2.0` 写进 `.env`，不需要手改任何东西。**如果你以后可能还要 B 站的数据，请留好这份备份**：迁移 0017 会删掉这些数据，升级后备份就是唯一的副本。这次不要加 `--no-backup`。
+它会 checkout `v5.2.0`、拉取 5.2.0、重新构建 browser-rpc、备份数据库、迁移、重启，并自己把 `DTK_IMAGE_TAG=5.2.0` 写进 `.env`，不需要手改任何东西。**如果你以后可能还要 B 站的历史数据，请留好这份备份。** 备份里有内容快照（也就是采集到的数据本身）以及设置和 API Key，迁移 0017 会把其中 B 站的部分从数据库里删掉，所以这份备份就是唯一的副本。这次不要加 `--no-backup`。备份从来不包含的东西——身份（除非特意勾选），以及归档的作品和作者、下载记录、转写、合集条目和关注列表——删了就找不回来，见[运维文档](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/blob/main/documents/zh/10-operations.md)的「一个备份里有什么，没有什么」。
 
 **如果你改过 compose 文件**——比如在 Unraid 上把命名卷换成了 bind mount——请在原有挂载旁边加上下面这几个只读挂载，否则容量检查看不到你的数据库盘：
 
@@ -185,7 +192,7 @@ docker compose -p dtk -f docker/compose.yml up -d
 ### 不兼容变更
 
 - **B 站已移除。** `/api/v1/bilibili/...` 返回 `400 INVALID_PARAM`，因为 `bilibili` 已经不是一个平台；相关的 MCP 工具和控制台页面都没有了，B 站链接不再被识别，`dtk identity mint --platform bilibili` 会被拒绝。本项目里没有替代方案，请从你的客户端里去掉对 B 站的调用。
-- **迁移 0017 会删除你的 B 站数据**：身份及其历史、归档的作品和作者、快照、下载记录、转写、合集条目、关注列表、请求日志、任务，以及 `pool.bilibili.*` 设置。降级只恢复表结构，不恢复数据，要找回只能靠备份。已经下载的媒体文件留在磁盘上，在媒体卷的 `bilibili/` 目录下。要删掉它们（默认命名卷）：`docker run --rm -v dtk_media-data:/media alpine rm -rf /media/bilibili`。
+- **迁移 0017 会删除你的 B 站数据**：身份及其历史、归档的作品和作者、快照、下载记录、转写、合集条目、关注列表、请求日志、任务，以及 `pool.bilibili.*` 设置。降级只恢复表结构，不恢复数据。升级前的备份保留了 B 站的内容快照和 `pool.bilibili.*` 设置，其余的都找不回来。已经下载的媒体文件留在磁盘上，在媒体卷的 `bilibili/` 目录下。要删掉它们（默认命名卷）：`docker run --rm -v dtk_media-data:/media alpine rm -rf /media/bilibili`。
 - **分 P 下载已移除。** 只有 B 站会把一个视频分成多 P 上传，所以 `POST /api/v1/downloads` 去掉了 `part` 字段，`/{platform}/video/parts` 返回 `404`。请求体不接受未知字段：还在发 `part` 的客户端会收到 `422`，请去掉这个字段。
 - **`/{platform}/popular` 和评论的 `sort` 参数已移除。** 两者都只有 B 站在用。`/popular` 返回 `404`；评论请求里带的 `sort` 会被忽略，抖音和 TikTok 的评论顺序和以前一样。
 

@@ -18,12 +18,13 @@ import typer
 
 from dtk.cli import output, runtime
 from dtk.core.config import extra_url_hosts
-from dtk.core.errors import DtkError, UpstreamChanged
+from dtk.core.errors import DtkError, IdentityLoginRequired, UpstreamChanged
 from dtk.core.logging import get_logger
 from dtk.core.types import Outcome
 from dtk.ops import pipeline
 from dtk.ops.masking import mask_url, short_id
 from dtk.services import archive
+from dtk.worker.parsing import platform_exits
 from dtk.worker.registry import resolve
 
 log = get_logger(__name__)
@@ -41,7 +42,11 @@ def fetch(
         str | None, typer.Option("--identity", help="Use this identity instead of the next one")
     ] = None,
     proxy: Annotated[
-        str | None, typer.Option("--proxy", help="Proxy for the short-link expansion hop")
+        str | None,
+        typer.Option(
+            "--proxy",
+            help="Proxy for the short-link expansion hop, instead of the platform's own exit",
+        ),
     ] = None,
     timeout: Annotated[
         float, typer.Option("--timeout", help="Seconds to wait for the platform")
@@ -51,7 +56,14 @@ def fetch(
 
     async def operation(ctx: runtime.Context) -> dict[str, Any]:
         target = await pipeline.resolve_target(
-            url, proxy_url=proxy, extra_hosts=extra_url_hosts(ctx.config)
+            url,
+            proxy_url=proxy,
+            # Without --proxy the hop leaves from an exit the platform's
+            # identities use, or --identity's own, rather than always this host.
+            egress=lambda platform, _pin: platform_exits(
+                ctx.session, ctx.cipher, platform, identity_id=identity_id
+            ),
+            extra_hosts=extra_url_hosts(ctx.config),
         )
         call = resolve(target.endpoint, target.params, ctx.config)
         identity = await pipeline.pick_identity(
@@ -83,12 +95,18 @@ def fetch(
 
         try:
             parsed = call.parse(body)
-        except UpstreamChanged as exc:
+        except (UpstreamChanged, IdentityLoginRequired) as exc:
+            # A withheld post too: which identity asked is in the summary, and
+            # what came in the post's place is what --raw is for.
             return {
                 "summary": summary,
                 "result": None,
                 "raw": body if raw else None,
-                "parse_error": {"code": exc.code.value, "path": exc.path, "message": str(exc)},
+                "parse_error": {
+                    "code": exc.code.value,
+                    "path": exc.path if isinstance(exc, UpstreamChanged) else None,
+                    "message": str(exc),
+                },
             }
         # Archive here too. `dtk fetch` is one of the three entry points doc 01
         # promises share one logic, and it does not run through the worker - so
@@ -130,8 +148,9 @@ def fetch(
 
     if report.get("parse_error"):
         error = report["parse_error"]
+        reason = f"the parser expected {error['path']}" if error["path"] else error["message"]
         output.fail(
-            f"{error['code']}: the parser expected {error['path']}",
+            f"{error['code']}: {reason}",
             hint="re-run with --raw to see what the platform sent instead",
         )
     if report["summary"]["outcome"] != Outcome.OK.value:

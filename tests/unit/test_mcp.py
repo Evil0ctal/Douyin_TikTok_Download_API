@@ -1130,6 +1130,34 @@ class TestErrorProse:
         assert "logged-in cookie" in message
         assert "the request has to change" not in message
 
+    @pytest.mark.parametrize(
+        ("authenticated", "advice"),
+        [(False, "import a logged-in cookie"), (True, "whether its login has expired")],
+    )
+    async def test_a_single_withheld_post_is_not_told_about_a_first_page(
+        self, authenticated, advice
+    ):
+        """#858: one TikTok post, which has no first page to fall back on."""
+        failure = TaskOutcome(
+            TASK_ID,
+            TaskState.FAILED,
+            None,
+            {
+                "code": "IDENTITY_LOGIN_REQUIRED",
+                "details": {
+                    "content_id": "7100000000000000006",
+                    "authenticated": authenticated,
+                },
+            },
+        )
+        tools = ToolSet(make_context(FakeTasks(wait=failure)))
+        with pytest.raises(ToolError) as caught:
+            await tools.get_video("tiktok", "7100000000000000006")
+        message = str(caught.value)
+        assert "Retrying will not help" in message
+        assert advice in message
+        assert "first page" not in message
+
     async def test_a_guest_answer_comes_with_a_warning(self):
         done = TaskOutcome(
             TASK_ID,
@@ -1161,6 +1189,35 @@ class TestErrorProse:
         answer = await tools.list_user_posts("douyin", "MS4wLjABAAAA", None, None)
         assert "guest_fallback" not in answer
         assert "note" not in answer
+
+    @pytest.mark.parametrize("rule", ["signature.rejected", "http.risk_status", None])
+    async def test_a_refusal_names_the_rule_behind_it(self, rule):
+        """Prose is all an agent gets, so a rule left in `details` never
+        reaches it - and without one it blames the proxy for our signer."""
+        details = {"endpoint": "tiktok.author_posts"}
+        if rule:
+            details["classification_rule"] = rule
+        failure = TaskOutcome(
+            TASK_ID,
+            TaskState.FAILED,
+            None,
+            {
+                "code": "UPSTREAM_RISK_CONTROL",
+                "message": "the platform returned a risk-control response",
+                "retry_after": 60,
+                "details": details,
+            },
+        )
+        tools = ToolSet(make_context(FakeTasks(lookup=failure)))
+        with pytest.raises(ToolError) as caught:
+            await tools.get_task_result(TASK_ID)
+        message = str(caught.value)
+        assert "The platform returned a risk-control response." in message
+        assert "back off for about 60 seconds" in message
+        if rule:
+            assert f"classification rule {rule}" in message
+        else:
+            assert "rule" not in message
 
     async def test_a_parser_break_is_not_reported_as_risk_control(self):
         failure = TaskOutcome(

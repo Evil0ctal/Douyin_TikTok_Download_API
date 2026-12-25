@@ -810,7 +810,13 @@ class FetchService:
                 raise UpstreamRiskControl(
                     "the platform returned a risk-control response",
                     retry_after=self._cooldown_base,
-                    details={"endpoint": endpoint},
+                    # The rule's name only. Without it a caller who cannot read
+                    # the log took a refused signature for a bad proxy (#856);
+                    # what it matched on stays out, details being public.
+                    details={
+                        "endpoint": endpoint,
+                        **({"classification_rule": call.rule} if call.rule else {}),
+                    },
                 )
 
             if call.outcome is Outcome.BUSINESS_ERROR and call.rule == LOGIN_REQUIRED_RULE:
@@ -833,7 +839,21 @@ class FetchService:
                 # endpoint answers in a shape this build cannot read.
                 raise UpstreamChanged("response.body", platform=platform.value)
 
-            parsed = parse(call.payload)
+            try:
+                parsed = parse(call.payload)
+            except IdentityLoginRequired as exc:
+                # A refusal only the parser can see, about the post rather than
+                # the identity, so nothing is cooled and no other guest is sent
+                # to hear it again. Whether a login is what was refused is known
+                # only here, and it decides what the caller should do next.
+                raise IdentityLoginRequired(
+                    exc.raw_message,
+                    details={
+                        **exc.details,
+                        "endpoint": endpoint,
+                        "authenticated": bool(call.authenticated),
+                    },
+                ) from exc
             result = _dump(parsed, include_raw=ctx.include_raw)
             guest_fallback = (
                 login is LoginNeed.PREFERRED

@@ -20,6 +20,7 @@ from typing import Any
 
 import pytest
 
+from dtk.api.routes.operations import finished
 from dtk.api.routes.tasks import _localized_error, _view_payload
 from dtk.core.config import Config
 from dtk.core.errors import (
@@ -531,6 +532,43 @@ def test_the_task_payload_carries_the_localized_error() -> None:
     assert payload["error"]["code"] == ErrorCode.RATE_LIMITED.value
     assert payload["error"]["message"] != stored["message"]
     assert "30" in payload["error"]["message"]
+
+
+@pytest.mark.parametrize("language", list(Language))
+@pytest.mark.parametrize(
+    "details",
+    [
+        {"endpoint": "tiktok.author_posts", "classification_rule": "signature.rejected"},
+        {"endpoint": "tiktok.author_posts", "classification_rule": "http.risk_status"},
+        {"endpoint": "tiktok.author_posts"},
+    ],
+    ids=["signer", "status", "no-rule"],
+)
+def test_a_polled_risk_control_error_keeps_its_rule_in_every_language(
+    details: dict[str, str], language: Language
+) -> None:
+    """Through the JSON column and out of both routes that render it: polling
+    the task, and `?wait=` answering with the failure itself."""
+    raised = UpstreamRiskControl("blocked", retry_after=60, details=details)
+    view = TaskView(
+        id=uuid.uuid4(),
+        state=TaskState.FAILED,
+        endpoint="tiktok.author_posts",
+        result=None,
+        error=json.loads(json.dumps(serialize_error(raised))),
+        created_at=datetime.now(UTC),
+        finished_at=datetime.now(UTC),
+    )
+    request = SimpleNamespace(state=SimpleNamespace(language=language))
+
+    polled = _view_payload(view, language)["error"]
+    waited = json.loads(finished(request, view).body)["error"]  # type: ignore[arg-type]
+
+    for error in (polled, waited):
+        assert error["code"] == ErrorCode.UPSTREAM_RISK_CONTROL.value
+        assert error["retry_after"] == 60
+        assert error["details"] == details
+    assert polled["message"] == waited["message"] != "blocked"
 
 
 # --------------------------------------------------------------------------

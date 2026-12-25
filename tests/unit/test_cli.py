@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -28,7 +29,7 @@ from dtk.cli import identities, output, proxies, runtime, settings_cmd, users
 from dtk.cli.main import app
 from dtk.core.config import BootstrapSettings, Config
 from dtk.core.crypto import Cipher
-from dtk.core.types import IdentityState, Platform, UserRole
+from dtk.core.types import IdentityState, Outcome, Platform, UserRole
 from dtk.db.models import Identity, Proxy, User
 from dtk.ops.masking import (
     ABSENT,
@@ -628,6 +629,47 @@ class TestProbes:
         assert "aweme_id=1" in probe.detail
 
 
+class TestFetchOfAWithheldPost:
+    def test_the_stub_and_who_was_refused_are_still_shown(
+        self, runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A login refusal used to be a parse error with the payload beside it, and
+        --raw is there for exactly the post nobody can read (#858)."""
+        from contextlib import asynccontextmanager
+
+        from dtk.ops import pipeline
+        from tests.replay.support import load
+
+        stub = load("tiktok", "video_classified")
+        identity_id = uuid.uuid4()
+
+        async def pick(*_args: Any, **_kwargs: Any) -> Any:
+            return SimpleNamespace(id=str(identity_id), proxy_url=None)
+
+        async def answer(*_args: Any, **_kwargs: Any) -> Any:
+            return SimpleNamespace(status=200, elapsed_ms=1, body=b"{}", json_or_none=lambda: stub)
+
+        @asynccontextmanager
+        async def stack(_url: str) -> Any:
+            ok = SimpleNamespace(outcome=Outcome.OK, rule="default.ok")
+            yield SimpleNamespace(classify=lambda _response: ok), None
+
+        monkeypatch.setattr(pipeline, "pick_identity", pick)
+        monkeypatch.setattr(pipeline, "call_endpoint", answer)
+        monkeypatch.setattr(pipeline, "signing_stack", stack)
+        install_context(monkeypatch, FakeSession())
+
+        result = runner.invoke(
+            app, ["fetch", "--raw", "https://www.tiktok.com/@a/video/7100000000000000006"]
+        )
+
+        assert result.exit_code == 1
+        assert "IDENTITY_LOGIN_REQUIRED" in result.output
+        assert "isContentClassified" in result.output
+        assert str(identity_id)[:8] in result.output
+        assert "the parser expected" not in result.output
+
+
 class TestSigningStack:
     def test_browser_rpc_is_behind_the_native_signers(self) -> None:
         """Configured browser-rpc must actually reach the registry as a fallback."""
@@ -932,6 +974,92 @@ class TestTargets:
         assert target.endpoint == endpoint
         assert target.params == params
         assert target.endpoint.endswith(target.capability.value)
+
+
+class TestFetchShortLink:
+    """`dtk fetch` followed every short link from this host unless told not to,
+    so a pool that lives behind proxies had the host's address shown for it."""
+
+    @pytest.fixture
+    def left_from(self, monkeypatch: pytest.MonkeyPatch) -> list[str | None]:
+        """The proxy of every hop taken. The hop then fails, which ends the command."""
+        import httpx
+
+        proxies: list[str | None] = []
+
+        def refuse(**kwargs: Any) -> Any:
+            proxies.append(kwargs["proxy"])
+            raise httpx.ConnectError("refused")
+
+        monkeypatch.setattr(httpx, "AsyncClient", refuse)
+        return proxies
+
+    def install_pool(self, monkeypatch: pytest.MonkeyPatch, *urls: str | None) -> list[uuid.UUID]:
+        """One active identity behind each of ``urls``, and their ids."""
+        from dtk.db.repositories import IdentityExit
+
+        def exit_behind(url: str | None) -> IdentityExit:
+            key = uuid.uuid4()
+            proxy = url and Proxy(
+                id=key,
+                url_encrypted=Cipher(TEST_SECRET).encrypt(url, aad=str(key)),
+                healthy=True,
+            )
+            return IdentityExit(uuid.uuid4(), IdentityState.ACTIVE.value, None, proxy or None)
+
+        exits = [exit_behind(url) for url in urls]
+
+        class PoolSession(FakeSession):
+            async def execute(self, _statement: Any) -> Any:
+                return FakeScalars(exits)
+
+        install_context(monkeypatch, PoolSession())
+        return [e.identity_id for e in exits]
+
+    @pytest.mark.parametrize("bound_to", [PROXY_URL, None], ids=["proxied", "direct"])
+    def test_it_leaves_from_the_platforms_own_exit(
+        self,
+        runner: CliRunner,
+        monkeypatch: pytest.MonkeyPatch,
+        left_from: list[str | None],
+        bound_to: str | None,
+    ) -> None:
+        self.install_pool(monkeypatch, bound_to)
+
+        result = runner.invoke(app, ["fetch", "https://v.douyin.com/abc123/"])
+
+        assert result.exit_code != 0
+        assert left_from == [bound_to]
+        assert "hunter2" not in result.output
+
+    def test_a_named_identity_is_found_in_any_spelling(
+        self,
+        runner: CliRunner,
+        monkeypatch: pytest.MonkeyPatch,
+        left_from: list[str | None],
+    ) -> None:
+        """Lost, the pin let the hop try the other identity's exit as well."""
+        _, named = self.install_pool(monkeypatch, None, PROXY_URL)
+
+        runner.invoke(
+            app, ["fetch", "https://v.douyin.com/abc123/", "--identity", str(named).upper()]
+        )
+
+        assert left_from == [PROXY_URL]
+
+    def test_an_explicit_proxy_wins(
+        self,
+        runner: CliRunner,
+        monkeypatch: pytest.MonkeyPatch,
+        left_from: list[str | None],
+    ) -> None:
+        self.install_pool(monkeypatch, PROXY_URL)
+
+        runner.invoke(
+            app, ["fetch", "https://v.douyin.com/abc123/", "--proxy", "http://mine.example:1"]
+        )
+
+        assert left_from == ["http://mine.example:1"]
 
 
 # ---------------------------------------------------------------------------

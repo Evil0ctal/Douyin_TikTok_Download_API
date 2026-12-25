@@ -651,7 +651,7 @@ def tiktok_shadow(registry: SignerRegistry) -> Any:
     return registry.shadow_result(Platform.TIKTOK, spec.endpoint)
 
 
-async def test_a_build_the_platform_moved_past_is_a_warning_that_names_both() -> None:
+async def test_another_sdk_version_is_a_warning_that_names_both() -> None:
     old = tiktok_sign.SdkBuild("5.3.2", "2.0.0.561", 0xC46CE353)
     registry = SignerRegistry(
         {Platform.TIKTOK: BuildSigner(SIGNER_NATIVE, old)},
@@ -675,17 +675,30 @@ async def test_a_build_the_platform_moved_past_is_a_warning_that_names_both() ->
         assert rendered["action"]
 
 
-async def test_the_same_build_on_both_sides_matches_on_the_build_not_the_marker() -> None:
+@pytest.mark.parametrize(
+    "served",
+    [
+        tiktok_sign.CURRENT_BUILD,
+        # #852 and #857: another build line, and another state hash, of the
+        # same sdkVersion. Both were reported here as build drift.
+        tiktok_sign.SdkBuild("5.3.3", "1.0.0.422", 0x9A2C2C30),
+        tiktok_sign.SdkBuild("5.3.3", "2.0.0.569", 0xC8B03252),
+    ],
+    ids=["pinned", "issue-852", "issue-857"],
+)
+async def test_the_same_sdk_version_matches_on_the_build_not_the_marker(
+    served: tiktok_sign.SdkBuild,
+) -> None:
     registry = SignerRegistry(
         {Platform.TIKTOK: BuildSigner(SIGNER_NATIVE, tiktok_sign.CURRENT_BUILD)},
-        BuildSigner(SIGNER_BROWSER, tiktok_sign.CURRENT_BUILD),
+        BuildSigner(SIGNER_BROWSER, served),
     )
     result = await diagnose.check_signing(
         DiagnoseContext(rpc=BrowserRpcClient("http://rpc"), registry=registry)
     )
     # Douyin has no native signer here, which is its own skip; TikTok matched.
     assert result.details["tiktok"] == "match"
-    # And matched on the build its X-Dynosaur names. The constant X-Bogus "1"
+    # And matched on what its X-Dynosaur names. The constant X-Bogus "1"
     # on both sides is what used to produce this "match" on its own.
     assert tiktok_shadow(registry).verdicts == {
         "X-Dynosaur": Comparison.MATCH,
