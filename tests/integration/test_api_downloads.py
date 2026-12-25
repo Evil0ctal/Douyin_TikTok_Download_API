@@ -1774,6 +1774,43 @@ async def test_a_download_that_never_fetched_is_cleared_without_the_sidecar(
     assert again["downloads"] == 0
 
 
+async def test_a_run_makes_a_deleted_download_deletable_again(
+    api_app, db_engine, redis_client, sidecar
+):
+    """Cancelled and deleted while its task was still queued, then run anyway.
+
+    Left marked, the row said its files were gone while they were on disk, and
+    a row like that is never reclaimed. Nor may a delete that chose the row
+    before the run started mark it afterwards.
+    """
+    user_id = await make_user()
+    key = await media_key(user_id)
+    async with session_scope() as session:
+        download = await downloads.create_pending(session, platform="douyin", content_id=CONTENT_ID)
+        download_id = download.id
+        assert await downloads.cancel(session, download_id)
+    await _delete_files(api_app, key, download_id)
+    assert await _removed_at(download_id) != [None]
+
+    await archive_a_post()
+    async with session_scope() as session:
+        download = await session.get(MediaDownload, download_id)
+        await downloads.adopt(
+            session, download, (await session.scalars(select(ArchivedContent))).one()
+        )
+        await downloads.mark_running(session, download_id)
+    async with session_scope() as session:
+        assert await downloads.mark_evicted(session, [download_id]) == 0
+    async with session_scope() as session:
+        await downloads.apply_result(session, download_id, {"state": "done", "bytes_total": 2048})
+    assert await _removed_at(download_id) == [None]
+
+    body = envelope(await _delete_files(api_app, key, download_id))["data"]
+
+    assert body == {"download_id": str(download_id), "downloads": 1, "freed_bytes": 2048}
+    assert sidecar.asked == [[f"douyin/{AUTHOR_UID}/{CONTENT_ID}"]]
+
+
 async def test_without_a_downloader_the_files_cannot_be_reached(api_app, db_engine, redis_client):
     api_app.state.settings = api_app.state.settings.model_copy(update={"downloader_url": ""})
     user_id = await make_user()

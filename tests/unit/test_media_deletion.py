@@ -12,27 +12,34 @@ from __future__ import annotations
 import json
 import re
 import uuid
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any, cast
 
 import httpx
 import pytest
 from fastapi import Request
+from sqlalchemy import Update
+from sqlalchemy.dialects import postgresql
 
 from dtk import media
 from dtk.api.deps import Principal
 from dtk.api.routes import archive as archive_routes
 from dtk.api.routes import downloads as download_routes
 from dtk.api.routes.schemas import ArchiveDelete
+from dtk.core.config import Config
 from dtk.core.errors import DownloaderDown, Internal, InvalidParam
 from dtk.core.types import Scope, UserRole
+from dtk.db.models import ArchivedContent, MediaDownload
 from dtk.i18n.messages import render_error
 from dtk.media import DownloaderClient
 from dtk.services import downloads
+from dtk.worker.ops import OperationDeps, media_download
 
 CONTENT_ID = "7408915107113127220"
+AUTHOR_UID = "MS4wLjABAAAAexample"
 PLACEHOLDER = downloads.pending_directory("douyin", CONTENT_ID)
-STORED = f"douyin/MS4wLjABAAAAexample/{CONTENT_ID}"
+STORED = f"douyin/{AUTHOR_UID}/{CONTENT_ID}"
 
 CALLER = Principal(
     user_id=uuid.uuid4(),
@@ -216,6 +223,114 @@ class TestADownloadThatNeverFetched:
         assert sidecar.asked == [[STORED]]
         # The record goes with the post whether or not it had files.
         assert forgotten == [failed.id, stored.id]
+
+
+class OneDownload(Session):
+    """One stored row that the real UPDATEs apply to, and the post it is of.
+
+    The writers are not stubbed here because which columns they set is the
+    question. Conditions are not evaluated: there is only the one row.
+    """
+
+    def __init__(self, row: MediaDownload, post: ArchivedContent) -> None:
+        super().__init__([row])
+        self.post = post
+
+    async def get(self, model: Any, _key: Any, **_kwargs: Any) -> Any:
+        return self.post if model is ArchivedContent else self.rows[0]
+
+    async def flush(self) -> None:
+        return None
+
+    async def execute(self, statement: Any) -> Any:
+        if not isinstance(statement, Update):
+            return await super().execute(statement)
+        compiled = statement.compile(dialect=postgresql.dialect())
+        assignments, _, _ = str(compiled).partition(" WHERE ")
+        for column, value in re.findall(r"(\w+)=(now\(\)|%\(\w+\)s)", assignments):
+            now = value == "now()"
+            setattr(self.rows[0], column, datetime.now(UTC) if now else compiled.params[column])
+        return SimpleNamespace(rowcount=1)
+
+
+class Transfer:
+    """The jobs half of the downloader: takes one job and stores its video."""
+
+    configured = True
+
+    async def submit(self, _payload: dict[str, Any]) -> None:
+        return None
+
+    async def job(self, _job_id: str) -> dict[str, Any]:
+        item = {"name": "video.mp4", "kind": "video", "state": "done", "bytes": 2048}
+        return {"state": "done", "bytes_total": 2048, "items": [item]}
+
+
+class TestADeletedDownloadWhoseTaskStillRuns:
+    """Cancelling settles the row and not the task, which may be queued or
+    waiting on the fetch. The row could be deleted in between, and the run then
+    stored files under a row that said they were gone: no delete, post delete or
+    sweep looks at such a row again, so the bytes stayed for good.
+    """
+
+    @pytest.mark.parametrize("archived", [False, True])
+    async def test_the_files_it_stores_can_be_deleted(
+        self, sidecar: Sidecar, archived: bool
+    ) -> None:
+        row = MediaDownload(
+            id=uuid.uuid4(),
+            platform="douyin",
+            content_id=CONTENT_ID,
+            author_uid=AUTHOR_UID if archived else "",
+            directory=STORED if archived else PLACEHOLDER,
+            state="cancelled",
+            pinned=False,
+        )
+        post = ArchivedContent(
+            platform="douyin",
+            content_id=CONTENT_ID,
+            author_uid=AUTHOR_UID,
+            kind="video",
+            media={"video": {"url": "https://v26-web.douyinvod.com/video.mp4"}},
+            last_seen_at=datetime.now(UTC),
+        )
+        request = request_for([row])
+        session = request.state.db = OneDownload(row, post)
+        await delete_files(request, row)
+        assert row.files_removed_at is not None
+        sidecar.asked.clear()
+
+        deps = SimpleNamespace(config=Config.defaults, downloader=Transfer(), fetch=None)
+        await media_download.run(
+            cast(OperationDeps, deps), cast(Any, session), {"download_id": str(row.id)}
+        )
+
+        assert (row.state, row.directory, row.bytes_total) == ("done", STORED, 2048)
+        assert row.files_removed_at is None
+        assert await downloads.directories_for(cast(Any, session), [("douyin", CONTENT_ID)]) == (
+            [STORED],
+            [row.id],
+        )
+        body = await delete_files(request, row)
+        assert body["freed_bytes"] == 2048
+        assert sidecar.asked == [[STORED]]
+
+    async def test_a_row_that_started_meanwhile_is_not_marked(self) -> None:
+        """The same row by the other order: the run starts while the sidecar is
+        still removing the directory, after the delete saw nothing running."""
+        statements: list[Any] = []
+
+        class Recorder:
+            async def execute(self, statement: Any) -> Any:
+                statements.append(statement)
+                return SimpleNamespace(rowcount=0)
+
+        await downloads.mark_evicted(cast(Any, Recorder()), [uuid.uuid4()])
+
+        (statement,) = statements
+        compiled = statement.compile(dialect=postgresql.dialect())
+        assert "media_downloads.state NOT IN" in str(compiled)
+        assert list(downloads.LIVE_STATES) in list(compiled.params.values())
 
 
 class TestWhatTheCallerIsTold:

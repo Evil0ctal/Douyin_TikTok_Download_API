@@ -327,10 +327,17 @@ async def get(session: AsyncSession, download_id: uuid.UUID) -> MediaDownload | 
 
 
 async def mark_running(session: AsyncSession, download_id: uuid.UUID) -> None:
+    """Record that the sidecar is about to write this download's files.
+
+    ``files_removed_at`` is cleared with it. A cancelled row can have been
+    deleted while its task was still queued or fetching, and the run then left
+    files under a row that said they were gone: every delete and every sweep
+    skips such a row, so nothing could ever remove them.
+    """
     await session.execute(
         update(MediaDownload)
         .where(MediaDownload.id == download_id)
-        .values(state="running", started_at=func.now())
+        .values(state="running", started_at=func.now(), files_removed_at=None)
     )
 
 
@@ -421,12 +428,20 @@ async def mark_evicted(session: AsyncSession, ids: Sequence[uuid.UUID]) -> int:
     disk no longer holds it; ``file_count`` and ``files`` stay, so the row can
     still say what was there. That asymmetry is deliberate: one of those is a
     measurement, the other is a memory.
+
+    A live row is left alone, whatever the caller saw when it chose the ids.
+    Removing a directory takes a while, a run can start meanwhile, and marking
+    it here would undo what :func:`mark_running` has just cleared.
     """
     if not ids:
         return 0
     result = await session.execute(
         update(MediaDownload)
-        .where(MediaDownload.id.in_(list(ids)), MediaDownload.files_removed_at.is_(None))
+        .where(
+            MediaDownload.id.in_(list(ids)),
+            MediaDownload.files_removed_at.is_(None),
+            MediaDownload.state.not_in(LIVE_STATES),
+        )
         .values(files_removed_at=func.now(), bytes_total=0)
     )
     return affected(result)
