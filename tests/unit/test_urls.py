@@ -443,6 +443,13 @@ def test_first_url_picks_the_leading_link() -> None:
             id="tiktok-video-with-empty-handle-slash-and-query",
         ),
         pytest.param(
+            "https://www.tiktok.com/@/photo/7370061866879454469?_r=1",
+            TIKTOK,
+            ResourceKind.VIDEO,
+            "7370061866879454469",
+            id="tiktok-photo-with-empty-handle",
+        ),
+        pytest.param(
             # The canonical form this package gave out up to 5.2.0.
             "https://www.tiktok.com/video/7441718759359794464",
             TIKTOK,
@@ -535,6 +542,11 @@ def test_identify(url: str, platform: Platform, resource: ResourceKind, resource
             "https://www.tiktok.com/@u/photo/7370061866879454469",
             ContentKind.IMAGE_ALBUM,
             id="tiktok-photo",
+        ),
+        pytest.param(
+            "https://www.tiktok.com/@/photo/7370061866879454469",
+            ContentKind.IMAGE_ALBUM,
+            id="tiktok-photo-with-empty-handle",
         ),
         pytest.param("https://live.douyin.com/766545142636", ContentKind.LIVE, id="live"),
         pytest.param(

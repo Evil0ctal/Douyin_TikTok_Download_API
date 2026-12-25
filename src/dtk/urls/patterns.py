@@ -450,6 +450,12 @@ TIKTOK_ROUTES: tuple[Route, ...] = (
         content_kind=ContentKind.VIDEO,
     ),
     Route(
+        re.compile(r"^/@/photo/(?P<id>\d+)"),
+        ResourceKind.VIDEO,
+        "https://www.tiktok.com/@/photo/{id}",
+        content_kind=ContentKind.IMAGE_ALBUM,
+    ),
+    Route(
         re.compile(r"^/@(?P<handle>[^/?#]+)/video/(?P<id>\d+)"),
         ResourceKind.VIDEO,
         "https://www.tiktok.com/@{handle}/video/{id}",
