@@ -218,7 +218,7 @@ docker compose -p dtk -f docker/compose.yml up -d
 |---|---|
 | Git tag / Git 标签 | `v5.2.1` |
 | `DTK_IMAGE_TAG` — this release / 这个版本 | `5.2.1` |
-| `DTK_IMAGE_TAG` — this exact build / 钉死这次构建 | `sha-SHA_PLACEHOLDER` |
+| `DTK_IMAGE_TAG` — this exact build / 钉死这次构建 | `sha-f09661814abc523917260dd0f1cfe8e0d8735f27` |
 
 The Docker tag drops the `v`: `docker/metadata-action` strips it when publishing,
 so `:v5.2.1` was never pushed. One value names all three published images.
