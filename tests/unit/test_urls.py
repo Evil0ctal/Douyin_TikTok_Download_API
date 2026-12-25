@@ -501,6 +501,29 @@ def test_first_url_picks_the_leading_link() -> None:
             id="tiktok-search-plus-is-a-space-in-a-query",
         ),
         pytest.param(
+            # The keyword need not be the first query parameter.
+            "https://www.tiktok.com/search?lang=en&q=cats",
+            TIKTOK,
+            ResourceKind.SEARCH,
+            "cats",
+            id="tiktok-search-keyword-after-another-param",
+        ),
+        pytest.param(
+            "https://www.tiktok.com/search/video?t=1735000000000&q=cat+videos",
+            TIKTOK,
+            ResourceKind.SEARCH,
+            "cat videos",
+            id="tiktok-search-tab-keyword-after-another-param",
+        ),
+        pytest.param(
+            # Two keywords: the first one wins, as it always has.
+            "https://www.tiktok.com/search?q=cats&q=dogs",
+            TIKTOK,
+            ResourceKind.SEARCH,
+            "cats",
+            id="tiktok-search-keeps-the-first-keyword",
+        ),
+        pytest.param(
             # ... but "+" in a path segment is a literal plus, not a space.
             "https://www.douyin.com/search/cat+videos",
             DOUYIN,
@@ -1254,3 +1277,16 @@ def test_a_douyin_collection_link_is_a_mix_not_a_folder() -> None:
 def test_a_bare_tiktok_profile_is_still_a_profile() -> None:
     """The collection route sits above the profile route; it must not shadow it."""
     assert identify("https://www.tiktok.com/@cat18565").resource is ResourceKind.USER
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "seq=cats",  # a parameter whose name merely ends in "q"
+        "lang=en&seq=cats",
+    ],
+)
+def test_only_the_q_parameter_is_a_tiktok_search_keyword(query: str) -> None:
+    """Skipping earlier parameters must not let `seq=` pass for `q=`."""
+    kind = identify(f"https://www.tiktok.com/search?{query}")
+    assert kind.resource is ResourceKind.UNKNOWN

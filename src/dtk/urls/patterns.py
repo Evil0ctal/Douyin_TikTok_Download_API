@@ -522,7 +522,11 @@ TIKTOK_ROUTES: tuple[Route, ...] = (
         decode=frozenset({"id"}),
     ),
     Route(
-        re.compile(r"^/search\b[^?#]*(?:[?&]q=(?P<id>[^&#]+))"),
+        # `q` may come after other parameters (`?lang=en&q=cats`), so the
+        # match may skip earlier `key=value&` pairs to reach it. The skip is
+        # lazy (`??`): a greedy one would step over the first `q` of a link
+        # that carries two and answer with the second.
+        re.compile(r"^/search\b[^?#]*\?(?:[^#]*?&)??q=(?P<id>[^&#]+)"),
         ResourceKind.SEARCH,
         "https://www.tiktok.com/search?q={id}",
         decode=frozenset({"id"}),
