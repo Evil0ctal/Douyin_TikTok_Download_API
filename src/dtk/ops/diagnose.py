@@ -732,9 +732,10 @@ async def check_signing(ctx: DiagnoseContext) -> StepResult:
                 skipped.append(platform.value)
             continue
         if agreed and shadow is not None and Comparison.DRIFT in shadow.verdicts.values():
-            # Compared, and the browser signs as another build of the SDK: the
-            # native signer still serves (and is not switched off for this),
-            # but it is stamping a build the platform no longer ships.
+            # Compared, and the browser signs as another version of the SDK: the
+            # native signer still serves, and is not switched off for this.
+            # One page's copy cannot say whether the platform still ships the
+            # version it stamps, so the text no longer claims that.
             #
             # Only when the sample agreed otherwise. A build bump is exactly
             # when another parameter changes beside it, and a sample with a

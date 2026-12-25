@@ -3430,7 +3430,7 @@ HARNESS_BUILD: Final = tiktok_sign.SdkBuild("5.3.2", "2.0.0.561", 0xC46CE353)
 #: Chromium 146, 2026-11-20), and the synthetic item_list query it covers.
 #: Taken from an anonymous page - no jar, so no session value in it - that had
 #: been open for minutes: a page in its first seconds seals hash_state("")
-#: where the build's state hash belongs. Inline like the 561 capture further
+#: where a settled page's state hash belongs. Inline like the 561 capture further
 #: down, because the fixture scrubber rightly refuses opaque strings it cannot
 #: prove harmless.
 BUILD_569_QUERY: Final = (
@@ -3893,7 +3893,7 @@ class TestTikTokSignature:
         stamped 2.0.0.561 into every signature. TikTok accepted it - it accepted
         "9.9.9" too, on 2026-11-20 - and the shadow comparison reported "match",
         because its only TikTok verdict was X-Bogus, the constant "1" on both
-        sides. It compares the build now (TestTikTokShadowVerdicts), against a
+        sides. It compares the sdkVersion now (TestTikTokShadowVerdicts), against a
         browser; this pins the shipped build against a capture.
         """
         token = BUILD_569_CAPTURE
@@ -4061,7 +4061,7 @@ class TestTikTokSignature:
         assert first != again
 
     def test_the_versions_it_reports_are_the_bundle_it_was_read_from(self) -> None:
-        """A bundle bump changes these, and nothing at runtime notices a stale one."""
+        """At runtime only a stale sdkVersion is noticed, so all three are pinned here."""
         assert tiktok_sign.SDK_VERSION == "5.3.3"
         assert tiktok_sign.SCM_VERSION == "2.0.0.569"
         assert tiktok_sign.VM_STATE_HASH == 0xF3237B02
@@ -4180,6 +4180,12 @@ class TestNativeSignerOnTikTok:
 # --------------------------------------------------------------------------
 
 
+#: What browsers signed as in two reports of a drift that was not one. TikTok
+#: serves both build lines at once, and the state hash moves without a build.
+ISSUE_852_BUILD: Final = tiktok_sign.SdkBuild("5.3.3", "1.0.0.422", 0x9A2C2C30)
+ISSUE_857_BUILD: Final = tiktok_sign.SdkBuild("5.3.3", "2.0.0.569", 0xC8B03252)
+
+
 def dynosaur_of(build: tiktok_sign.SdkBuild) -> str:
     """A real X-Dynosaur that names ``build``, sealed under a fixed key."""
     payload = tiktok_sign.dynosaur_payload(
@@ -4192,9 +4198,8 @@ class TestTikTokShadowVerdicts:
     """TikTok's only verdict was X-Bogus, the constant "1" on both sides.
 
     So the self-check passed TikTok as "native and browser signatures agree"
-    while the native signer stamped a webmssdk build tiktok.com had stopped
-    serving. X-Dynosaur names its build, and that is what both signers can be
-    held to.
+    while the native signer stamped another sdkVersion than the page did.
+    X-Dynosaur names it, and that is what both signers can be held to.
     """
 
     def test_the_build_reads_out_of_a_real_capture(self) -> None:
@@ -4213,40 +4218,24 @@ class TestTikTokShadowVerdicts:
             (BUILD_569_CAPTURE, Comparison.MATCH),
             (dynosaur_of(tiktok_sign.CURRENT_BUILD), Comparison.MATCH),
             (dynosaur_of(HARNESS_BUILD), Comparison.DRIFT),
-            (
-                dynosaur_of(replace(tiktok_sign.CURRENT_BUILD, vm_state_hash=0x12345678)),
-                Comparison.DRIFT,
-            ),
+            (dynosaur_of(ISSUE_852_BUILD), Comparison.MATCH),
+            (dynosaur_of(ISSUE_857_BUILD), Comparison.MATCH),
             # A page in its first seconds seals hash_state("") there.
             (
                 dynosaur_of(
-                    replace(
-                        tiktok_sign.CURRENT_BUILD,
-                        vm_state_hash=tiktok_sign.UNSETTLED_STATE_HASH,
-                    )
+                    replace(tiktok_sign.CURRENT_BUILD, vm_state_hash=tiktok_sign.hash_state(""))
                 ),
                 Comparison.MATCH,
             ),
-            # An unsettled page excuses the state hash only: its versions must
-            # still be ours, or a newer build sealed before it settled passes.
-            (
-                dynosaur_of(
-                    replace(
-                        tiktok_sign.CURRENT_BUILD,
-                        scm_version="2.0.0.570",
-                        vm_state_hash=tiktok_sign.UNSETTLED_STATE_HASH,
-                    )
-                ),
-                Comparison.DRIFT,
-            ),
-            # Each version on its own counts.
+            # sdkVersion on its own counts.
             (
                 dynosaur_of(replace(tiktok_sign.CURRENT_BUILD, sdk_version="5.3.4")),
                 Comparison.DRIFT,
             ),
+            # The accepted cost: a bump of the scm version alone goes unseen.
             (
                 dynosaur_of(replace(tiktok_sign.CURRENT_BUILD, scm_version="2.0.0.570")),
-                Comparison.DRIFT,
+                Comparison.MATCH,
             ),
             # Not an envelope at all: the reference failed, nothing is judged.
             ("1", Comparison.SKIPPED),
@@ -4293,8 +4282,13 @@ class TestTikTokShadowVerdicts:
         # refused, so a switch would turn a stale stamp into an outage.
         assert registry.native_enabled(Platform.TIKTOK) is True
 
-    async def test_the_same_build_is_a_real_match(self) -> None:
-        handler = self._browser_answering(BUILD_569_CAPTURE)
+    @pytest.mark.parametrize(
+        "remote",
+        [BUILD_569_CAPTURE, dynosaur_of(ISSUE_852_BUILD), dynosaur_of(ISSUE_857_BUILD)],
+        ids=["capture", "issue-852", "issue-857"],
+    )
+    async def test_the_same_sdk_version_is_a_real_match(self, remote: str) -> None:
+        handler = self._browser_answering(remote)
         async with rpc_client(handler) as client:
             registry = SignerRegistry(native_signers(), RpcSigner(client, "http://rpc"))
             assert await registry.compare_shadow(TIKTOK_SPEC, FINGERPRINT) is True
