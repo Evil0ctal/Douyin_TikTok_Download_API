@@ -429,6 +429,13 @@ def test_first_url_picks_the_leading_link() -> None:
             id="tiktok-legacy-mobile-link",
         ),
         pytest.param(
+            "https://www.tiktok.com/@/video/7441718759359794464",
+            TIKTOK,
+            ResourceKind.VIDEO,
+            "7441718759359794464",
+            id="tiktok-video-with-empty-handle",
+        ),
+        pytest.param(
             "https://www.tiktok.com/embed/v2/6977813984663211269",
             TIKTOK,
             ResourceKind.VIDEO,

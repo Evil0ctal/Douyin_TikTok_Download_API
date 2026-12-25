@@ -434,6 +434,15 @@ DOUYIN_ROUTES: tuple[Route, ...] = (
 #: bare ``/@handle`` route, and ``/music/<slug>-<id>`` anchors on the trailing
 #: id because the slug itself may contain hyphens.
 TIKTOK_ROUTES: tuple[Route, ...] = (
+    # `/@/video/<id>` is what an old short link expands to when the author
+    # handle is not part of it. Like the legacy mobile form below, the canonical
+    # URL cannot carry a handle, and the detail endpoint keys off the id.
+    Route(
+        re.compile(r"^/@/video/(?P<id>\d+)"),
+        ResourceKind.VIDEO,
+        "https://www.tiktok.com/video/{id}",
+        content_kind=ContentKind.VIDEO,
+    ),
     Route(
         re.compile(r"^/@(?P<handle>[^/?#]+)/video/(?P<id>\d+)"),
         ResourceKind.VIDEO,
