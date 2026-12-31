@@ -13,6 +13,8 @@ pydantic==2.13.5
 numpy==1.26.4
 imageio-ffmpeg==0.6.0
 funasr-onnx==0.4.3
-onnxruntime==1.23.2
+# With 1.23.2 the quantized FunASR VAD can return zero silence probabilities
+# on CPU, causing the scorer to fail on both speech and silence.
+onnxruntime==1.25.1
 wetext==0.1.8
 kaldifst==1.8.0
