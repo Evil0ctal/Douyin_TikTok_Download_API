@@ -81,6 +81,9 @@ _TRANSCRIPTION_STAGE_PROGRESS: Final[dict[str, float]] = {
     "vad": 3.0,
     "punctuation": 95.0,
     "normalization": 98.0,
+    # After the transcript is complete: the frames are the second half of a job
+    # that asked for them, and the text is already written.
+    "keyframes": 99.0,
     "done": 100.0,
 }
 
@@ -91,6 +94,7 @@ _TRANSCRIPTION_STAGE_MESSAGES: Final[dict[str, str]] = {
     "asr": "Transcribing audio.",
     "punctuation": "Adding punctuation.",
     "normalization": "Normalizing Chinese numbers and dates.",
+    "keyframes": "Extracting keyframes.",
     "done": "Transcription complete.",
 }
 
@@ -800,6 +804,16 @@ class ToolSet:
                 description="Transcribe again even when a finished transcript exists.",
             ),
         ] = False,
+        keyframes: Annotated[
+            bool,
+            Field(
+                default=False,
+                description=(
+                    "Also extract keyframes from the video, in the same job: "
+                    "`data.keyframes.frames` lists `{time_ms, path}` for each one."
+                ),
+            ),
+        ] = False,
         context: Context | None = None,
     ) -> dict[str, Any]:
         """Transcribe the speech in a video this instance has stored.
@@ -809,14 +823,27 @@ class ToolSet:
         instance and the transcript is kept, so asking again for the same video
         returns the stored text unless refresh is true, and asking while one is
         running joins it rather than starting a second.
+
+        With keyframes true the same job also writes still frames of the video
+        and returns them as `data.keyframes.frames` - `[{time_ms, path}]`, one
+        frame per scene change plus one every ten seconds, at most 32, with the
+        path relative to the keyframe volume. Nothing reads them here: they are
+        for a caller with a multimodal model, since a knowledge video puts code,
+        slides and charts on screen that the transcript never mentions. A
+        finished transcription is reused only when it was made with the same
+        choice, so asking for frames on a video that already has a transcript
+        without them transcribes it again.
         """
-        return await self._guarded(self._transcribe_video(download_id, normalize, refresh, context))
+        return await self._guarded(
+            self._transcribe_video(download_id, normalize, refresh, keyframes, context)
+        )
 
     async def _transcribe_video(
         self,
         download_id: str,
         normalize: bool,
         refresh: bool,
+        keyframes: bool,
         context: Context | None,
     ) -> dict[str, Any]:
         caller = self._authorize_scope(Scope.TRANSCRIPTION_WRITE, context)
@@ -829,6 +856,7 @@ class ToolSet:
             refresh=refresh,
             requested_by=getattr(caller, "api_key_id", None),
             is_demo=getattr(caller, "role", None) is UserRole.DEMO,
+            keyframes=keyframes,
         )
         transcription_id = str(record["transcription_id"])
         task_id = str(record["task_id"]) if record.get("task_id") else None

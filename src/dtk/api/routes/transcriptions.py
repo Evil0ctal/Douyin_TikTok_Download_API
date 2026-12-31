@@ -12,7 +12,11 @@ from fastapi import APIRouter, Depends, Path, Query, Request
 
 from dtk.api.deps import Principal, enforce_rate_limit
 from dtk.api.routes.openapi import ASYNC_RESPONSES, I18N_KEY
-from dtk.api.routes.schemas import TranscriptionDeleteRequest, TranscriptionRequest
+from dtk.api.routes.schemas import (
+    KeyframesRequest,
+    TranscriptionDeleteRequest,
+    TranscriptionRequest,
+)
 from dtk.api.routes.support import (
     DEFAULT_ADMIN_PAGE_SIZE,
     MAX_ADMIN_PAGE_SIZE,
@@ -121,6 +125,11 @@ async def start_transcription(
     principal.require(Scope.TRANSCRIPTION_WRITE)
     settings = _configured(request)
     wait_seconds = resolve_wait(request, wait)
+    keyframes = (
+        body.keyframes.model_dump()
+        if isinstance(body.keyframes, KeyframesRequest)
+        else body.keyframes
+    )
     started = await transcription_requests.start(
         request.state.db,
         config=request.app.state.config,
@@ -130,6 +139,7 @@ async def start_transcription(
         refresh=body.refresh,
         requested_by=principal.api_key_id,
         is_demo=principal.role is UserRole.DEMO,
+        keyframes=transcriptions.keyframes_options(keyframes),
     )
     return await _waited(request, started.row, wait_seconds, started.reused)
 

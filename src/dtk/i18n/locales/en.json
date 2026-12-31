@@ -854,7 +854,13 @@
       "TranscriptionRequest": {
         "download_id": "Download UUID containing the source video.",
         "normalize": "Apply contextual Chinese inverse text normalization to numbers, dates, amounts and similar expressions.",
-        "refresh": "Create a new transcription instead of reusing a completed match."
+        "refresh": "Create a new transcription instead of reusing a completed match.",
+        "keyframes": "Also extract keyframes from the video, in the same job. True takes the defaults, an object tunes them. Off by default: the frames cost disk and time, and only a caller with a multimodal model has a use for them."
+      },
+      "KeyframesRequest": {
+        "max_frames": "Most frames to keep. A longer video is thinned evenly rather than cut short.",
+        "interval_ms": "Take one frame every this many milliseconds regardless of what is on screen. Scene detection alone misses a video with no cuts.",
+        "scene_threshold": "How different a frame has to be from the one before it to count as a new shot. Lower catches a slide that changed one line; too low turns a pan into cuts."
       },
       "TranscriptionDeleteRequest": {
         "ids": "Settled transcription ids to delete as one atomic operation."

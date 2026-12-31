@@ -159,7 +159,7 @@ make down    # stops the stack, keeps the data
 
 Use it to check that a change works in a real deployment, not as your edit-and-reload loop.
 
-**`make clean` is deliberately not in that block, and it is not the fixture command.** It runs `down -v --remove-orphans` against the `dtk` project — the real stack — as well as against the test fixtures and against the `dtk-smoke` project `scripts/smoke.sh` leaves behind. So it removes every `dtk` container and network *and* the volumes: `postgres-data`, `redis-data`, `backup-data` and `media-data`. That is your instance's database, its backups and its downloaded media, not just the disposable fixtures above. It is the same command [Installation and deployment](./02-installation.md) calls irreversible — copy any archive you want to keep off the backup volume first. `make down` is the one that stops the stack and leaves the data where it is.
+**`make clean` is deliberately not in that block, and it is not the fixture command.** It runs `down -v --remove-orphans` against the `dtk` project — the real stack — as well as against the test fixtures and against the `dtk-smoke` project `scripts/smoke.sh` leaves behind. So it removes every `dtk` container and network *and* the volumes: `postgres-data`, `redis-data`, `backup-data`, `media-data` and `keyframe-data`. That is your instance's database, its backups and its downloaded media, not just the disposable fixtures above. It is the same command [Installation and deployment](./02-installation.md) calls irreversible — copy any archive you want to keep off the backup volume first. `make down` is the one that stops the stack and leaves the data where it is.
 
 ## Running the API and the worker
 

@@ -2095,7 +2095,9 @@
       "unfinished": "Wait for the download to finish before transcribing.",
       "noVideo": "This download has no completed video file to transcribe.",
       "open": "Open the transcript",
-      "openRunning": "Open the transcript (in progress)"
+      "openRunning": "Open the transcript (in progress)",
+      "keyframes": "Also extract keyframes",
+      "keyframesHint": "Save still frames of the video beside the transcript, for a multimodal model to look at. Slower, and it uses disk."
     },
     "evicted": "Cleaned up",
     "evictedHint": "The files were removed from the media volume - by hand, or to stay under the media ceiling. The record is kept, and asking again fetches them back.",

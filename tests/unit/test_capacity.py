@@ -98,6 +98,7 @@ def test_the_default_paths_are_the_places_dtk_writes(monkeypatch: pytest.MonkeyP
     assert capacity.default_paths() == (
         "/var/lib/dtk/postgres",
         "/var/lib/dtk/media",
+        "/var/lib/dtk/keyframes",
         "/srv/elsewhere/backups",
     )
 
@@ -128,8 +129,9 @@ def _service_volumes(compose: dict, name: str) -> dict[str, tuple[str, bool]]:
 def test_compose_mounts_every_measured_volume_where_the_guard_looks(service: str) -> None:
     """The guard and the compose file have to agree, or it measures nothing.
 
-    The database volume and the media volume are read-only: these services only
-    measure them. Postgres owns the one and the downloader the other.
+    The database, media and keyframe volumes are read-only: these services only
+    measure them. Postgres owns the first, the downloader the second and the
+    transcriber the third.
     """
     from pathlib import Path
 
@@ -143,6 +145,7 @@ def test_compose_mounts_every_measured_volume_where_the_guard_looks(service: str
     assert mounts[capacity.DB_PATH] == ("postgres-data", True)
     assert database["/home/postgres/pgdata/data"][0] == "postgres-data"
     assert mounts[capacity.MEDIA_PATH] == ("media-data", True)
+    assert mounts[capacity.KEYFRAMES_PATH] == ("keyframe-data", True)
     environment = compose["services"][service]["environment"]
     assert mounts[environment["DTK_BACKUP_DIR"]] == ("backup-data", False)
 

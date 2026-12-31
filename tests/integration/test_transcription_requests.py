@@ -62,7 +62,7 @@ async def _download(media_root: Path) -> uuid.UUID:
 
 
 async def _start(
-    download_id: uuid.UUID, config: Settings
+    download_id: uuid.UUID, config: Settings, keyframes: dict[str, Any] | None = None
 ) -> transcription_requests.TranscriptionStart:
     async with session_scope() as session:
         return await transcription_requests.start(
@@ -72,6 +72,7 @@ async def _start(
             download_id=download_id,
             normalize=True,
             refresh=False,
+            keyframes=keyframes,
         )
 
 
@@ -143,3 +144,73 @@ async def test_a_failed_publish_settles_both_rows(
         assert rows[0].state == "failed"
         task = await session.get(Task, rows[0].task_id)
         assert task is not None and task.state == "failed"
+
+
+KEYFRAMES = dict(transcriptions.KEYFRAME_DEFAULTS)
+
+
+async def _settle(transcription_id: uuid.UUID, result: dict[str, Any]) -> None:
+    async with session_scope() as session:
+        assert await transcriptions.apply_result(session, transcription_id, result)
+
+
+async def test_reuse_does_not_answer_a_request_with_the_other_half(api_app, media_root):
+    """A finished transcript without frames is not an answer to a request for them."""
+    download_id = await _download(media_root)
+    first = await _start(download_id, Settings())
+    await _settle(first.row.id, {"text": "text"})
+
+    with_frames = await _start(download_id, Settings(), keyframes=KEYFRAMES)
+
+    assert with_frames.reused is None
+    assert with_frames.row.id != first.row.id
+    assert with_frames.row.keyframes_options == KEYFRAMES
+
+
+async def test_a_transcript_with_frames_is_not_reused_for_a_request_without_them(
+    api_app, media_root
+):
+    download_id = await _download(media_root)
+    first = await _start(download_id, Settings(), keyframes=KEYFRAMES)
+    await _settle(
+        first.row.id,
+        {
+            "text": "text",
+            "keyframes": [{"time_ms": 0, "path": "douyin/author/post/frame-001.jpg"}],
+        },
+    )
+
+    plain = await _start(download_id, Settings())
+
+    assert plain.reused is None
+    assert plain.row.id != first.row.id
+    assert plain.row.keyframes_options is None
+
+
+async def test_a_request_for_the_same_keyframes_joins_or_reuses_as_before(api_app, media_root):
+    download_id = await _download(media_root)
+    first = await _start(download_id, Settings(), keyframes=KEYFRAMES)
+
+    joined = await _start(download_id, Settings(), keyframes=dict(KEYFRAMES))
+
+    assert joined.reused == "in_flight"
+    assert joined.row.id == first.row.id
+
+    await _settle(first.row.id, {"text": "text", "keyframes": []})
+    reused = await _start(download_id, Settings(), keyframes=dict(KEYFRAMES))
+
+    assert reused.reused == "completed"
+    assert reused.row.id == first.row.id
+
+
+async def test_the_in_flight_index_separates_two_keyframe_settings(api_app, media_root):
+    """Without the column in the index the second insert would collide, and the
+    request that asked for frames would be handed the other one's transcript."""
+    download_id = await _download(media_root)
+
+    first = await _start(download_id, Settings(), keyframes=KEYFRAMES)
+    other = await _start(download_id, Settings(), keyframes={"max_frames": 8})
+
+    assert other.reused is None
+    assert other.row.id != first.row.id
+    assert other.row.keyframes_options == {"max_frames": 8}

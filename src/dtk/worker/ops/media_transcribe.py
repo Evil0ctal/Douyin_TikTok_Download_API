@@ -88,6 +88,12 @@ async def run(
         "normalization_failure_policy": row.normalization_failure_policy or "fallback",
         "model": row.model,
     }
+    if row.keyframes_options is not None:
+        # Only when it was asked for. The sidecar refuses fields it does not
+        # know, so a worker that has this feature submitting to a sidecar that
+        # has not been restarted yet would answer 422 for every transcription -
+        # including the ones that never wanted frames.
+        payload["keyframes"] = row.keyframes_options
     try:
         # A worker may restart after the sidecar already finished. Read first so
         # recovery reuses that durable-in-process job instead of submitting a

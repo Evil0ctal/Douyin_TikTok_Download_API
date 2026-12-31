@@ -171,3 +171,100 @@ def test_listings_link_a_transcript_only_for_a_caller_who_can_open_it(
     from dtk.api.routes import transcriptions as routes
 
     assert routes.may_read(caller) is expected
+
+
+def test_keyframes_options_normalizes_off_on_and_settings() -> None:
+    assert transcriptions.keyframes_options(None) is None
+    assert transcriptions.keyframes_options(False) is None
+    assert transcriptions.keyframes_options(True) == transcriptions.KEYFRAME_DEFAULTS
+    assert transcriptions.keyframes_options({}) == transcriptions.KEYFRAME_DEFAULTS
+    assert transcriptions.keyframes_options({"max_frames": 8}) == {"max_frames": 8}
+
+
+def test_keyframes_options_drops_a_setting_the_transcriber_would_refuse() -> None:
+    """A field that is not a keyframe setting is not stored, let alone forwarded."""
+    options = transcriptions.keyframes_options(
+        {"max_frames": 8, "bitrate": "high", "path": "../../etc/passwd"}
+    )
+
+    assert options == {"max_frames": 8}
+
+
+def test_keyframes_options_refuses_a_value_that_is_neither_a_flag_nor_settings() -> None:
+    from dtk.core.errors import InvalidParam
+
+    with pytest.raises(InvalidParam):
+        transcriptions.keyframes_options(["max_frames"])
+
+
+def test_reported_keyframes_are_rebuilt_from_the_two_fields_a_frame_has() -> None:
+    frames = transcriptions._keyframes(
+        [
+            {"time_ms": 1_000, "path": "douyin/author/post/frame-001.jpg", "score": 0.9},
+            {"time_ms": "1000", "path": "douyin/author/post/frame-002.jpg"},
+            {"time_ms": True, "path": "douyin/author/post/frame-003.jpg"},
+            {"time_ms": -1, "path": "douyin/author/post/frame-004.jpg"},
+            {"time_ms": 2_000, "path": "/etc/passwd"},
+            {"time_ms": 3_000, "path": "douyin/../../etc/passwd"},
+            {"time_ms": 4_000, "path": ""},
+            "frame-005.jpg",
+        ]
+    )
+
+    assert frames == [{"time_ms": 1_000, "path": "douyin/author/post/frame-001.jpg"}]
+
+
+def test_no_reported_keyframes_is_not_the_same_as_none_reported() -> None:
+    assert transcriptions._keyframes(None) is None
+    assert transcriptions._keyframes([]) == []
+
+
+def test_a_listing_counts_the_frames_without_embedding_them() -> None:
+    row = Transcription(
+        platform="douyin",
+        content_id="7408915107113127220",
+        state="done",
+        text="word " * 500,
+        model="test-model",
+        normalization_requested=False,
+        normalization_applied=False,
+        keyframes_options=dict(transcriptions.KEYFRAME_DEFAULTS),
+        keyframes=[
+            {"time_ms": 0, "path": "douyin/author/post/frame-001.jpg"},
+            {"time_ms": 10_000, "path": "douyin/author/post/frame-002.jpg"},
+        ],
+        source_name="video.mp4",
+        source_sha256="a" * 64,
+        source_bytes=100,
+        created_at=datetime.now(UTC),
+    )
+
+    listed = transcriptions.as_list_dict(row)
+    opened = transcriptions.as_dict(row)
+
+    assert listed["keyframes"] == {"requested": True, "count": 2, "error": None}
+    assert opened["keyframes"]["frames"] == row.keyframes
+    assert opened["keyframes"]["options"] == transcriptions.KEYFRAME_DEFAULTS
+
+
+def test_a_transcription_that_asked_for_nothing_reports_no_frames() -> None:
+    row = Transcription(
+        platform="douyin",
+        content_id="7408915107113127220",
+        state="done",
+        text="text",
+        model="test-model",
+        normalization_requested=False,
+        normalization_applied=False,
+        source_name="video.mp4",
+        source_sha256="a" * 64,
+        source_bytes=100,
+        created_at=datetime.now(UTC),
+    )
+
+    assert transcriptions.as_dict(row)["keyframes"] == {
+        "requested": False,
+        "options": None,
+        "frames": None,
+        "error": None,
+    }

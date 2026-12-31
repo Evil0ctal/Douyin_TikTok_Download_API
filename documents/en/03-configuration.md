@@ -134,6 +134,7 @@ From `docker/transcriber/app.py`. Unlike the downloader, a value that is not a n
 | --- | --- | --- |
 | `DTK_TRANSCRIBER_MODEL_DIR` | `/models/funasr` | Where the models are read from. Compose pins it to the read-only model mount; the host side is `DTK_TRANSCRIBER_MODEL_PATH`. |
 | `DTK_TRANSCRIBER_MEDIA_ROOT` | `/var/lib/dtk/media` | Where stored media is read from. Compose pins it to the media volume, mounted read-only. |
+| `DTK_TRANSCRIBER_KEYFRAME_ROOT` | `/var/lib/dtk/keyframes` | Where extracted keyframes are written. Compose pins it to the keyframe volume, the one path this container may write that outlives it. |
 | `DTK_TRANSCRIBER_TOKEN` | empty | Shared secret the sidecar expects; pair it with `DTK_TRANSCRIBER_TOKEN` on the app side. |
 | `DTK_TRANSCRIBER_THREADS` | `2` | ONNX Runtime threads per job. Keep it at or under the container's `cpus`. |
 | `DTK_TRANSCRIBER_WORKERS` | `1` | Jobs at once. Each one is a full set of threads and its own copy of the decoded audio. |

@@ -33,10 +33,11 @@ from dtk.core.logging import get_logger
 log = get_logger(__name__)
 
 #: Where to measure, as the API and worker see it: Postgres's own data volume,
-#: mounted read-only into both for this and nothing else, and the media volume
-#: the downloader writes to. A path that does not exist is skipped rather than
-#: treated as full - an instance without the downloader has no media volume,
-#: and a compose file of the operator's own may not mount the database.
+#: mounted read-only into both for this and nothing else, the media volume the
+#: downloader writes to, and the keyframe volume the transcriber writes to. A
+#: path that does not exist is skipped rather than treated as full - an
+#: instance without the downloader has no media volume, and a compose file of
+#: the operator's own may not mount the database.
 #:
 #: The database path used to be ``/var/lib/dtk``, which nothing is mounted at
 #: (#834). In a container that is the image's own layer, so the guard measured
@@ -44,10 +45,15 @@ log = get_logger(__name__)
 #: and could have paused downloads, over a disk holding none of dtk's data.
 DB_PATH: Final = "/var/lib/dtk/postgres"
 MEDIA_PATH: Final = "/var/lib/dtk/media"
+#: Frames extracted by the transcriber (#908). A volume of its own rather than
+#: a directory inside the media archive, because the transcriber cannot write
+#: there, and measured here for the same reason the media volume is: it grows
+#: with every transcription that asked for frames, with nobody watching.
+KEYFRAMES_PATH: Final = "/var/lib/dtk/keyframes"
 
 
 def default_paths() -> tuple[str, ...]:
-    """Every volume this instance writes to: the database, media and backups.
+    """Every volume this instance writes to: database, media, keyframes, backups.
 
     The backup directory is read per call, from DTK_BACKUP_DIR, for the reason
     :func:`dtk.ops.backup.default_backup_dir` gives. An install without Docker
@@ -55,7 +61,7 @@ def default_paths() -> tuple[str, ...]:
     """
     from dtk.ops.backup import default_backup_dir
 
-    return (DB_PATH, MEDIA_PATH, str(default_backup_dir()))
+    return (DB_PATH, MEDIA_PATH, KEYFRAMES_PATH, str(default_backup_dir()))
 
 
 class CapacityState(StrEnum):
