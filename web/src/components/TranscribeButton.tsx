@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'wouter'
 
@@ -116,12 +117,16 @@ export function TranscribeButton({
   const [, navigate] = useLocation()
   const session = useSession()
   const transcriber = useTranscriberState()
+  // Off on every open, and not remembered: frames cost disk and time, and only
+  // a caller with a multimodal model has a use for them. A checkbox that stayed
+  // ticked would quietly keep spending both for everyone else.
+  const [keyframes, setKeyframes] = useState(false)
 
   const transcribe = useApiMutation<{ transcription_id: string }, string>(
     (id) =>
       apiPost(
         paths.transcriptions.create,
-        { download_id: id, normalize: true, refresh: false },
+        { download_id: id, normalize: true, refresh: false, keyframes },
         { awaitTask: false },
       ),
     {
@@ -174,6 +179,17 @@ export function TranscribeButton({
       ) : (
         <TranscriberNotice state={transcriber} />
       )}
+      <label className="u-xs u-muted" title={t('downloads.transcription.keyframesHint')}>
+        <input
+          type="checkbox"
+          checked={keyframes}
+          disabled={downloadId === null || transcribe.isPending}
+          onChange={(event) => {
+            setKeyframes(event.target.checked)
+          }}
+        />{' '}
+        {t('downloads.transcription.keyframes')}
+      </label>
     </div>
   )
 }
