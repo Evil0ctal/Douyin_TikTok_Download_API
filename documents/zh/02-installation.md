@@ -755,7 +755,9 @@ API 会打印一段横幅，里面是形如 `http://127.0.0.1:8000/setup?token=�
 
 数据卷：`backup-data` 以读写方式挂在 `/var/lib/dtk/backups`（它列出并提供 worker 写的归档），`media-data`
 以**只读**方式挂在 `/var/lib/dtk/media`。只读是刻意的：控制台需要把已存的文件递给浏览器，而 API 是这套系统
-里唯一有认证、权限范围、限流和审计记录的部分——所以由它来吐字节，downloader 保持只写不转发。`postgres-data`
+里唯一有认证、权限范围、限流和审计记录的部分——所以由它来吐字节，downloader 保持只写不转发。`keyframe-data`
+以只读方式挂在 `/var/lib/dtk/keyframes`，理由相同：转写抽出的帧交给有权读那份转写的人，而 transcriber 始终是
+它们唯一的写入者。`postgres-data`
 也以只读方式挂在 `/var/lib/dtk/postgres`，唯一的用途是让[容量护栏](./10-operations.md#容量护栏)测量数据库所在的
 卷。Postgres 的数据目录是 `0700`、属于它自己的 uid，所以 API 能测量这个挂载点，却列不出里面的文件。
 
@@ -772,9 +774,9 @@ API 会打印一段横幅，里面是形如 `http://127.0.0.1:8000/setup?token=�
 它没有端口，所以健康检查是向 `DTK_REDIS_URL` 里的地址开一个 TCP 连接：连不上 Redis 的 worker 什么都干不了，
 而那正是值得检测的故障。
 
-数据卷：`backup-data` 以读写方式挂在 `/var/lib/dtk/backups`，备份归档写在这里；`media-data` 和 `postgres-data`
-以**只读**方式分别挂在 `/var/lib/dtk/media` 和 `/var/lib/dtk/postgres`。这两个只为容量护栏而挂，它的维护检查
-跑在 worker 里；worker 不提供任何文件，也不写这两个卷。
+数据卷：`backup-data` 以读写方式挂在 `/var/lib/dtk/backups`，备份归档写在这里；`media-data`、`postgres-data`
+和 `keyframe-data` 以**只读**方式分别挂在 `/var/lib/dtk/media`、`/var/lib/dtk/postgres` 和 `/var/lib/dtk/keyframes`。
+这三个只为容量护栏而挂，它的维护检查跑在 worker 里；worker 不提供任何文件，也不写这三个卷。
 
 `stop_grace_period` 是 45s，足够让一次进行中的上游请求完成并释放身份租约，而不是留着等 TTL 过期。请求做到
 一半被杀掉，浪费的是一个身份的配额。
@@ -831,8 +833,11 @@ PID 1 必须去回收。
 - **它没有任何网络出口。** 它只在 `compute` 上，而那个网络是 `internal: true`。模型从
   `DTK_TRANSCRIBER_MODEL_PATH` 指向的宿主机目录只读挂载到 `/models/funasr`，容器从不下载模型——模型缺了或
   坏了，表现是健康检查不过，而不是悄悄去拉一份。怎么准备模型见 [准备 FunASR ONNX 模型](./18-funasr-models.md)。
-- **它不留下任何比它活得久的东西。** `media-data` 只读挂载，根文件系统只读，ffmpeg 把音频以采样流的形式直接
-  送进进程，所以你的文件旁边不会多出 WAV。唯一可写的路径是 `/tmp` 上 1 GiB 的 tmpfs。
+- **它几乎不写东西，而且写的都在一个卷里。** `media-data` 只读挂载，根文件系统只读，ffmpeg 把音频以采样流的形式
+  直接送进进程，所以你的文件旁边不会多出 WAV。可写的路径是 `/tmp` 上 1 GiB 的 tmpfs，以及 `/var/lib/dtk/keyframes`
+  上的 `keyframe-data`——要求抽帧的转写抽出的帧，仅此而已。那个卷之所以和媒体归档分开，正是为了让这个容器能当一个
+  东西的写入者、却永远碰不到视频本身；里面的帧是派生数据，目前还没有纳入 `media.max_bytes` 的清扫范围（清扫是通过
+  下载器做的）。
 - **它不持有任何密钥。** `DTK_SECRET_KEY`、`DTK_DATABASE_URL` 和 `DTK_REDIS_URL` 都被置空，和下载器一样。
   所有 capability 都被丢掉，以 UID 10001 运行。
 
@@ -1145,7 +1150,7 @@ docker compose -p dtk -f docker/compose.yml config
 
 ## 数据卷
 
-四个命名卷，全部由 Docker 管理。用命名卷而不是 bind mount，是为了让默认安装不可能往你的检出目录里写东西。
+五个命名卷，全部由 Docker 管理。用命名卷而不是 bind mount，是为了让默认安装不可能往你的检出目录里写东西。
 
 | 卷 | 挂载点 | 谁在写 | 里面是什么 |
 |---|---|---|---|
@@ -1153,6 +1158,7 @@ docker compose -p dtk -f docker/compose.yml config
 | `redis-data` | `redis` 的 `/data` | redis | AOF 与 RDB 快照：队列能挺过重启，缓存则不需要 |
 | `backup-data` | `api` 和 `worker` 的 `/var/lib/dtk/backups` | worker 写，api 读 | 备份归档。之所以共享，是因为 worker 写、API 列出并提供下载 |
 | `media-data` | `downloader`（读写）、`api`、`worker` 和 `transcriber`（只读）的 `/var/lib/dtk/media` | downloader | 下载的媒体，按 `<platform>/<author>/<content id>/` 布局，旁边有 `meta.json` |
+| `keyframe-data` | `transcriber`（读写）、`api` 和 `worker`（只读）的 `/var/lib/dtk/keyframes` | transcriber | 要求抽帧的转写所抽出的关键帧，按 `<platform>/<author>/<content id>/frame-NNN.jpg` 布局。单独成卷，是因为 transcriber 写不进媒体归档，而 API 只提供帧、从不写帧 |
 
 `backup-data` 和 `media-data` 之所以存在，是因为应用容器的根文件系统是只读的——它们唯一另外可写的地方是
 `/tmp` 上一个 64 MB 的 tmpfs。备份目录在镜像里就创建好并归属运行用户，因为 Docker 会用镜像在挂载点上的内容

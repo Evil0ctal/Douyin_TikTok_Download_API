@@ -133,6 +133,7 @@ DTK_BIND_HOST=0.0.0.0 docker compose -p dtk -f docker/compose.yml up -d
 | --- | --- | --- |
 | `DTK_TRANSCRIBER_MODEL_DIR` | `/models/funasr` | 从哪读模型。compose 把它固定到只读的模型挂载点；宿主机那一侧是 `DTK_TRANSCRIBER_MODEL_PATH`。 |
 | `DTK_TRANSCRIBER_MEDIA_ROOT` | `/var/lib/dtk/media` | 从哪读已存的媒体。compose 固定为只读挂载的媒体卷。 |
+| `DTK_TRANSCRIBER_KEYFRAME_ROOT` | `/var/lib/dtk/keyframes` | 抽出的关键帧写到哪。compose 固定为关键帧卷，这是本容器唯一可写、且比它活得久的路径。 |
 | `DTK_TRANSCRIBER_TOKEN` | 空 | sidecar 期望的共享密钥；需与应用侧的 `DTK_TRANSCRIBER_TOKEN` 配对。 |
 | `DTK_TRANSCRIBER_THREADS` | `2` | 每个任务的 ONNX Runtime 线程数。不要超过容器的 `cpus`。 |
 | `DTK_TRANSCRIBER_WORKERS` | `1` | 同时跑几个任务。每个任务都要一整套线程，外加它自己那份解码后的音频。 |

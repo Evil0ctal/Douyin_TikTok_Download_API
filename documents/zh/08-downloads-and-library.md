@@ -273,6 +273,18 @@ dtk-<platform>-<content_id>-<stored name>
 
 重复请求不浪费。同一个文件已完成的转写会直接返回（`200`，`reused` 会说明），正在进行的会被合并（`202`），而不是重新开始。`refresh: true` 强制重新转写。`normalize`（默认开启）把口语里的数字改写成阿拉伯数字；如果这最后一步失败，由 `DTK_TRANSCRIBER_NORMALIZATION_FAILURE_POLICY` 决定是拿到未规范化的文字（`fallback`，默认），还是让这次转写失败（`fail`）。
 
+### 顺带抽关键帧
+
+逐字稿记录的是「说了什么」。知识类视频还有大量信息只在画面上：代码、幻灯片、图表、工具名和命令，这些都不在音轨里。`POST /api/v1/transcriptions` 加上 `keyframes: true`（或者 `transcribe_video` 的同名参数），同一个任务就会把视频的静帧一起写出来，记录的 `keyframes.frames` 里是 `[{time_ms, path}]`。
+
+- **怎么挑帧。** ffmpeg 场景切换检测分数高于 `scene_threshold`（0.3）的每一处切换各取一帧，另外每隔 `interval_ms`（10 秒）保底一帧，用来兜住完全没有剪辑切换的视频。相距不到一秒的两个候选算同一个镜头，只留前一个；总数上限是 `max_frames`（32），超过上限时均匀抽稀，而不是砍掉结尾。`keyframes` 传对象可以改这三个值：`{"max_frames": 16, "interval_ms": 20000, "scene_threshold": 0.2}`。
+- **写到哪里。** 单独一个数据卷 `keyframe-data`，在 transcriber 里以读写方式挂到 `/var/lib/dtk/keyframes`，在 api 里只读挂载——**不是**写进 `media-data`。媒体卷之所以对 transcriber 只读是刻意的：这个容器要用 ffmpeg 和 ONNX 处理并非由它挑选的媒体，而往归档里写的只有下载器。目录结构跟媒体卷一致，方便把帧和它来自的视频对上：`/var/lib/dtk/keyframes/<platform>/<author_uid>/<content_id>/frame-001.jpg`。返回里的 `path` 是相对这个根的路径。
+- **代价。** 每个视频最多 32 张 JPEG，宽 768 像素，合计最多几 MB；抽帧排在同一个任务的转写之后（阶段名 `keyframes`）。这里不做任何识别：镜像里没有 OCR，帧是交给调用方的多模态模型看的。
+- **失败时。** 写不出帧的 sidecar 依然会返回逐字稿，记录里 `keyframes.error` 会写明原因，文字不会因此丢掉。`keyframes: false`（默认）就是这台实例一直以来的那次转写，一点没变。
+
+复用会把这一选择算进去：没有关键帧的旧转写不会用来回答一个要关键帧的请求，反过来也一样。对一个已有转写（无关键帧）的视频要关键帧，会重新转写一次。
+
+
 ### 视频转写页面
 
 `/transcriptions` 同样在 **内容** 分组里，按时间倒序列出所有转写，显示状态、文字预览、视频时长、模型，以及数字是否已规范化。进行中的会显示当前阶段——解码音频、检测语音片段、识别语音、添加标点、规范数字写法——详情抽屉里显示目前已识别的文字，在最后加上标点和数字格式之前都标为临时文本。已完成的可以导出为 `.txt`。

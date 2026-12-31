@@ -274,6 +274,17 @@ The download has to be finished and its video still on disk. One the size ceilin
 
 Asking twice is cheap. A finished transcription of the same file is handed back (`200`, with `reused` saying so), and one already running is joined (`202`) rather than started again. `refresh: true` forces a new one. `normalize` (on by default) rewrites spoken numbers as digits; if that last step fails, `DTK_TRANSCRIBER_NORMALIZATION_FAILURE_POLICY` decides whether you get the text without it (`fallback`, the default) or a failed transcription (`fail`).
 
+### Keyframes, in the same job
+
+A transcript says what was spoken. A knowledge video also puts code, slides, charts and tool names **on screen**, and none of that is in the audio. `keyframes: true` on `POST /api/v1/transcriptions` (or the same argument on `transcribe_video`) has the same job write still frames of the video, and the record carries them under `keyframes.frames` as `[{time_ms, path}]`.
+
+- **What is chosen.** Every scene change ffmpeg's scene filter scores above `scene_threshold` (0.3), plus one frame every `interval_ms` (10 s) for the videos that have no cuts at all. Two candidates less than a second apart are the same shot, so only the first is kept, and the total is capped at `max_frames` (32) - past the cap the survivors are thinned evenly, so the end of the video is still there. `keyframes` takes an object to change any of the three: `{"max_frames": 16, "interval_ms": 20000, "scene_threshold": 0.2}`.
+- **Where they land.** A volume of their own, `keyframe-data`, mounted at `/var/lib/dtk/keyframes` in the transcriber (read-write) and in the api (read-only) - **not** inside `media-data`. The media volume is mounted read-only into the transcriber on purpose: that container runs ffmpeg and ONNX over media it did not choose, and the downloader is the only thing that writes to the archive. The layout mirrors the media layout, so a frame and the video it came from can be matched by eye: `/var/lib/dtk/keyframes/<platform>/<author_uid>/<content_id>/frame-001.jpg`. `path` in the response is relative to that root.
+- **What it costs.** Up to 32 JPEGs per video, 768 pixels wide, so a few megabytes at most, and the extraction runs after the transcript in the same job (a stage called `keyframes`). Nothing reads the frames here: there is no OCR in this image, and the point of returning them is to hand them to a multimodal model.
+- **When it fails.** A sidecar that cannot write a frame still returns the transcript; the record then says `keyframes.error` and the reason, and the text is not thrown away. `keyframes: false` - the default - is the transcription this instance has always run, byte for byte.
+
+Reuse takes the choice into account: a finished transcript made **without** keyframes is not handed back to a request that asked for them, and one made with them is not handed back to a request that did not. Asking for keyframes on a video that already has a transcript without them transcribes it again.
+
 ### The Transcriptions page
 
 `/transcriptions`, in the same **Content** group, lists every transcription newest first with its state, a preview of the text, the video's duration, the model and whether numbers were normalised. A running one shows its stage — Decoding audio, Finding speech, Recognising speech, Adding punctuation, Writing numbers as digits — and its details drawer shows the text recognised so far, marked provisional until punctuation and numbers are applied at the end. A finished one can be exported as a `.txt`.

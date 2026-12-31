@@ -895,7 +895,10 @@ Volumes: `backup-data` read-write at `/var/lib/dtk/backups` (it lists and serves
 worker writes) and `media-data` **read-only** at `/var/lib/dtk/media`. The read-only mount is
 deliberate: the console has to be able to hand a stored file to a browser, and the API is the only
 component with authentication, scopes, rate limiting and an audit trail — so it serves the bytes,
-while the downloader stays a sink and never a relay. `postgres-data` is mounted read-only at
+while the downloader stays a sink and never a relay. `keyframe-data` is mounted read-only at
+`/var/lib/dtk/keyframes` for the same reason: the frames a transcription produced are served to
+whoever may read that transcription, and the transcriber stays their only writer. `postgres-data` is
+mounted read-only at
 `/var/lib/dtk/postgres` too, only so the [disk guard](./10-operations.md#the-capacity-guard) can
 measure the volume the database lives on. Postgres keeps its data directory at `0700` under its own
 uid, so the API can measure that mount and cannot list it.
@@ -917,9 +920,9 @@ It has no port, so its healthcheck opens a TCP connection to the address in `DTK
 worker that cannot reach Redis does no work at all, and that is the failure worth detecting.
 
 Volumes: `backup-data` read-write at `/var/lib/dtk/backups`, where it writes backup archives, and
-`media-data` and `postgres-data` **read-only** at `/var/lib/dtk/media` and `/var/lib/dtk/postgres`.
-Those two are there only for the disk guard, whose maintenance check runs here; the worker serves no
-file and writes neither.
+`media-data`, `postgres-data` and `keyframe-data` **read-only** at `/var/lib/dtk/media`,
+`/var/lib/dtk/postgres` and `/var/lib/dtk/keyframes`. Those three are there only for the disk guard,
+whose maintenance check runs here; the worker serves no file and writes none of them.
 
 `stop_grace_period` is 45s, long enough for an in-flight upstream request to finish and release its
 identity lease rather than leaving it to expire by TTL. Killing a worker mid-request wastes an
@@ -987,9 +990,13 @@ Everything about it is shaped by handling files nobody vetted:
   mounted read-only at `/models/funasr` from the host directory in `DTK_TRANSCRIBER_MODEL_PATH`, and
   the container never downloads them — a missing or malformed model is a failed health check, not a
   silent fetch. [Preparing the FunASR ONNX models](./18-funasr-models.md) covers getting them.
-- **It writes nothing that outlives it.** `media-data` is mounted read-only, the root filesystem is
-  read-only, and ffmpeg streams the audio into the process as samples, so no WAV is left beside your
-  files. The only writable path is a 1 GiB tmpfs on `/tmp`.
+- **It writes almost nothing, and nothing outside one volume.** `media-data` is mounted read-only,
+  the root filesystem is read-only, and ffmpeg streams the audio into the process as samples, so no
+  WAV is left beside your files. The writable paths are a 1 GiB tmpfs on `/tmp` and `keyframe-data`
+  at `/var/lib/dtk/keyframes` — the frames of a transcription that asked for them, and nothing else.
+  That volume is separate from the media archive precisely so this container can be the writer of
+  one thing without ever being able to touch the videos; the frames it holds are derived data, and
+  are not yet covered by the `media.max_bytes` sweep, which evicts through the downloader.
 - **It holds no secrets.** `DTK_SECRET_KEY`, `DTK_DATABASE_URL` and `DTK_REDIS_URL` are blanked, as
   on the downloader. All capabilities are dropped and it runs as UID 10001.
 
@@ -1330,7 +1337,7 @@ nothing happens, that is why — change it in the console instead. The full list
 
 ## Volumes
 
-Four named volumes, all managed by Docker. They are named rather than bind-mounted so a default
+Five named volumes, all managed by Docker. They are named rather than bind-mounted so a default
 install cannot write into your checkout.
 
 | Volume | Mounted at | Written by | What lives in it |
@@ -1339,6 +1346,7 @@ install cannot write into your checkout.
 | `redis-data` | `/data` on `redis` | redis | The append-only file and RDB snapshots: the queue survives a restart, the cache does not need to |
 | `backup-data` | `/var/lib/dtk/backups` on `api` and `worker` | worker (api reads) | Backup archives. Shared because the worker writes them and the API lists and serves them |
 | `media-data` | `/var/lib/dtk/media` on `downloader` (rw), `api`, `worker` and `transcriber` (ro) | downloader | Downloaded media, laid out as `<platform>/<author>/<content id>/` with a `meta.json` |
+| `keyframe-data` | `/var/lib/dtk/keyframes` on `transcriber` (rw), `api` and `worker` (ro) | transcriber | Keyframes extracted by a transcription that asked for them, laid out as `<platform>/<author>/<content id>/frame-NNN.jpg`. A volume of its own because the transcriber cannot write into the media archive, and the API serves a frame without ever writing one |
 
 `backup-data` and `media-data` exist because the application containers run with a read-only root
 filesystem — the only other writable path they have is a 64 MB tmpfs on `/tmp`. The backup directory

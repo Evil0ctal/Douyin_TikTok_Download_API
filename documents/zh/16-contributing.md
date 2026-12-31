@@ -158,7 +158,7 @@ make down    # 停掉整套栈，数据保留
 
 用它来验证改动在真实部署里成立，而不是用它做你日常改代码、重载的循环。
 
-**`make clean` 刻意不放进上面那一块，它也不是清夹具的命令。** 它对 `dtk` 这个项目——也就是真实的那套栈——执行 `down -v --remove-orphans`，同时也对测试夹具、以及 `scripts/smoke.sh` 留下的 `dtk-smoke` 项目各执行一遍。所以它删掉的不只是所有 `dtk` 的容器和网络，还有那些卷：`postgres-data`、`redis-data`、`backup-data`、`media-data`。那是你这个实例的数据库、备份和已经下载的媒体，不只是上面那些一次性的夹具。这和[安装与部署](./02-installation.md)里说“不可逆”的是同一条命令——想留下的归档请先从备份卷里拷出来。停掉栈而把数据原样留着的那条是 `make down`。
+**`make clean` 刻意不放进上面那一块，它也不是清夹具的命令。** 它对 `dtk` 这个项目——也就是真实的那套栈——执行 `down -v --remove-orphans`，同时也对测试夹具、以及 `scripts/smoke.sh` 留下的 `dtk-smoke` 项目各执行一遍。所以它删掉的不只是所有 `dtk` 的容器和网络，还有那些卷：`postgres-data`、`redis-data`、`backup-data`、`media-data`、`keyframe-data`。那是你这个实例的数据库、备份和已经下载的媒体，不只是上面那些一次性的夹具。这和[安装与部署](./02-installation.md)里说“不可逆”的是同一条命令——想留下的归档请先从备份卷里拷出来。停掉栈而把数据原样留着的那条是 `make down`。
 
 ## 本地运行 API 与 worker
 

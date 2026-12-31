@@ -191,7 +191,9 @@ parse_url → download_media(url) → transcribe_video(download_id)
 
 ### `transcribe_video`
 
-传入 `download_media` 返回的 `download_id`、可选的 `normalize`（默认 `true`）和可选的 `refresh`。它需要 `transcription:write`，并且转写服务的 compose profile 必须在运行。FunASR 处理中英混合语音；中文 ITN 会按上下文转换口语数字、日期、金额等表达。同一个视频已有完成的转写时会直接复用，除非 `refresh` 为 true；复用还会区分归一化开关、引擎版本以及实例配置的 fallback/fail 策略；转写进行中再次请求会加入正在跑的那一个。工具最多等待 `api.mcp_tool_timeout`，完成则返回全文，超时则返回 `pending`，带一段 `message`、`task_id` 和 `transcription_id`。失败或被取消的转写会作为工具错误返回并说明原因。
+传入 `download_media` 返回的 `download_id`、可选的 `normalize`（默认 `true`）、可选的 `refresh` 和可选的 `keyframes`（默认 `false`）。它需要 `transcription:write`，并且转写服务的 compose profile 必须在运行。FunASR 处理中英混合语音；中文 ITN 会按上下文转换口语数字、日期、金额等表达。同一个视频已有完成的转写时会直接复用，除非 `refresh` 为 true；复用还会区分归一化开关、引擎版本以及实例配置的 fallback/fail 策略；转写进行中再次请求会加入正在跑的那一个。工具最多等待 `api.mcp_tool_timeout`，完成则返回全文，超时则返回 `pending`，带一段 `message`、`task_id` 和 `transcription_id`。失败或被取消的转写会作为工具错误返回并说明原因。
+
+`keyframes: true` 时同一个任务还会写出视频的静帧，放在 `data.keyframes.frames` 里，形如 `[{time_ms, path}]`——每处场景切换一帧，外加每十秒保底一帧，去重后最多 32 帧，`path` 是相对 `keyframe-data` 卷的路径。本实例不会去读这些帧：它们是给接了多模态模型的调用方的，因为知识类视频的画面里有逐字稿从来不提的代码、幻灯片和图表。这个选择算作请求身份的一部分，所以没有关键帧的旧转写不会被拿来回答要关键帧的调用。见[下载、资料库与关注列表](./08-downloads-and-library.md)。
 
 客户端携带 MCP 的 `_meta.progressToken` 时，同一次工具调用在等待期间还会发送
 `notifications/progress`。更新会标明当前流水线阶段（`queued`、`decode`、`vad`、
