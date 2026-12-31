@@ -11,7 +11,8 @@
 #      first audio track straight to the process as 16 kHz mono float samples,
 #      so transcription creates no intermediate WAV beside the operator's
 #      files. The read-only root filesystem gets only a bounded /tmp tmpfs from
-#      compose.
+#      compose, and the one writable mount is a volume of its own for extracted
+#      keyframes - never the media volume it reads.
 #
 # Python remains in the runtime image because it is the service runtime. The
 # platform wheel pinned below carries a standalone ffmpeg executable, avoiding
@@ -62,6 +63,14 @@ WORKDIR /app
 # this file - unlike the others - does not pin a BuildKit syntax for.
 COPY docker/transcriber/app.py /app/app.py
 RUN chmod 0444 /app/app.py
+
+# An empty directory to seed the keyframe volume with, for the reason the
+# downloader seeds media-data with one: Docker initialises a fresh named volume
+# from whatever the image has at the mount point, ownership included, and
+# without it the volume arrives owned by root and the first job that asks for
+# keyframes fails with permission denied. The mount is read-only in every other
+# container, so this is the only place that ownership can come from.
+RUN mkdir -p /var/lib/dtk/keyframes && chown 10001:10001 /var/lib/dtk/keyframes
 
 # Drop root before importing model libraries or accepting media paths. Compose
 # also removes Linux capabilities and enables no-new-privileges, but the image

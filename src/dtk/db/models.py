@@ -744,6 +744,7 @@ class Transcription(Base):
             "normalization_requested",
             text("COALESCE(normalizer, '')"),
             text("COALESCE(normalization_failure_policy, '')"),
+            text("COALESCE(keyframes_options, '{}'::jsonb)"),
             unique=True,
             postgresql_where=text("state IN ('queued', 'running')"),
         ),
@@ -764,6 +765,23 @@ class Transcription(Base):
     normalizer: Mapped[str | None] = mapped_column(Text, nullable=True)
     normalization_failure_policy: Mapped[str | None] = mapped_column(Text, nullable=True)
     normalization_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: The keyframe settings this row was asked for, or NULL when it was not
+    #: asked for any. One column rather than a flag beside the settings: it is
+    #: what makes "no keyframes" and "keyframes with these settings" one value
+    #: to compare, so the reuse lookup and the in-flight index cannot disagree
+    #: about whether two requests are the same request.
+    keyframes_options: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True, default=None
+    )
+    #: `[{time_ms, path}]` as the sidecar reported them, with `path` relative to
+    #: the keyframe volume. NULL until a job that asked for frames has finished.
+    keyframes: Mapped[list[dict[str, Any]] | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True, default=None
+    )
+    #: Why the frames are missing when the transcript is not, in the same shape
+    #: as `normalization_error`: a sidecar that could not write frames still
+    #: produced the text the job was queued for.
+    keyframes_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     text: Mapped[str | None] = mapped_column(Text, nullable=True)
     duration_ms: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     source_name: Mapped[str] = mapped_column(Text)

@@ -24,6 +24,41 @@ NORMALIZATION_FAILURE_POLICIES: Final = frozenset({"fallback", "fail"})
 LIVE_STATES: Final = ("queued", "running")
 TERMINAL_STATES: Final = ("done", "failed", "cancelled")
 
+#: What "on with no opinion" means for keyframes. Kept here rather than in the
+#: request schema because it is stored on the row: the options are what the
+#: reuse lookup and the in-flight index compare, so the defaults have to be a
+#: value both of them see, not something each request fills in for itself.
+KEYFRAME_DEFAULTS: Final[dict[str, Any]] = {
+    "max_frames": 32,
+    "interval_ms": 10_000,
+    "scene_threshold": 0.30,
+}
+#: The settings a caller may choose. Anything else in the mapping is dropped
+#: rather than stored, so a field the transcriber would refuse cannot reach the
+#: database through a path that did not validate it.
+KEYFRAME_SETTINGS: Final = ("max_frames", "interval_ms", "scene_threshold")
+
+
+def keyframes_options(value: Any) -> dict[str, Any] | None:
+    """Normalize what a caller asked for into the value stored on the row.
+
+    `None` and `False` mean off, `True` means on with the defaults, and a
+    mapping means on with those settings. Both surfaces arrive here - REST
+    validates the body into one of those shapes, MCP passes the flag - so the
+    decision of what a request *means* is made once.
+    """
+    if value is None or value is False:
+        return None
+    if value is True:
+        return dict(KEYFRAME_DEFAULTS)
+    if isinstance(value, dict):
+        settings = {key: value[key] for key in KEYFRAME_SETTINGS if key in value}
+        return settings or dict(KEYFRAME_DEFAULTS)
+    raise InvalidParam(
+        "keyframes must be a boolean or an object of keyframe settings",
+        details={"field": "keyframes"},
+    )
+
 
 @dataclass(frozen=True, slots=True)
 class TranscriptionFilter:
@@ -116,6 +151,7 @@ async def prepare(
     normalization_failure_policy: str,
     refresh: bool,
     requested_by: uuid.UUID | None,
+    keyframes: dict[str, Any] | None = None,
 ) -> tuple[Transcription, str | None]:
     download = await session.get(MediaDownload, download_id)
     if download is None:
@@ -139,6 +175,13 @@ async def prepare(
                     Transcription.normalization_failure_policy.is_(None)
                     if persisted_policy is None
                     else Transcription.normalization_failure_policy == persisted_policy,
+                    # Part of the key, not an afterthought: a request that asks
+                    # for keyframes must not be answered with a transcript that
+                    # has none, and one that asks for none must not be handed
+                    # frames it did not ask to spend disk on.
+                    Transcription.keyframes_options.is_(None)
+                    if keyframes is None
+                    else Transcription.keyframes_options == keyframes,
                 )
                 .order_by(Transcription.created_at.desc())
             )
@@ -162,6 +205,7 @@ async def prepare(
         normalization_applied=False,
         normalizer=normalizer,
         normalization_failure_policy=persisted_policy,
+        keyframes_options=keyframes,
         source_name=source["name"],
         source_sha256=source["sha256"],
         source_bytes=source["bytes"],
@@ -285,6 +329,38 @@ async def mark_running(session: AsyncSession, transcription_id: uuid.UUID) -> No
     )
 
 
+def _keyframes(value: Any) -> list[dict[str, Any]] | None:
+    """The frames the sidecar reported, rebuilt field by field.
+
+    This value crosses the sidecar boundary and is then handed to callers and
+    stored, so it is not kept as it arrived: a frame is a timestamp and a path
+    relative to the keyframe volume, and nothing else belongs in it. The path
+    is refused if it is absolute or contains `..`, so a reader that joins it to
+    the volume root cannot be walked out of it by a sidecar that was confused
+    or replaced.
+
+    `None` means no frames were reported - either none were asked for or the
+    job predates the feature - and is not the same as an empty list, which is a
+    job that asked and found nothing.
+    """
+    if not isinstance(value, list):
+        return None
+    frames: list[dict[str, Any]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        time_ms = item.get("time_ms")
+        path = item.get("path")
+        if not isinstance(time_ms, int) or isinstance(time_ms, bool) or time_ms < 0:
+            continue
+        if not isinstance(path, str) or not path or path.startswith("/"):
+            continue
+        if ".." in path.split("/"):
+            continue
+        frames.append({"time_ms": time_ms, "path": path})
+    return frames
+
+
 async def apply_result(
     session: AsyncSession, transcription_id: uuid.UUID, result: dict[str, Any]
 ) -> bool:
@@ -301,6 +377,8 @@ async def apply_result(
         "duration_ms": int(result.get("duration_ms") or 0) or None,
         "normalization_applied": bool(result.get("normalization_applied")),
         "normalization_error": (str(result.get("normalization_error") or "")[:500] or None),
+        "keyframes": _keyframes(result.get("keyframes")),
+        "keyframes_error": (str(result.get("keyframes_error") or "")[:500] or None),
         "error": None,
         "finished_at": _sidecar_timestamp(result.get("finished_at")) or func.now(),
     }
@@ -378,6 +456,12 @@ def as_dict(row: Transcription, *, reused: str | None = None) -> dict[str, Any]:
             "failure_policy": row.normalization_failure_policy,
             "error": row.normalization_error,
         },
+        "keyframes": {
+            "requested": row.keyframes_options is not None,
+            "options": row.keyframes_options,
+            "frames": row.keyframes,
+            "error": row.keyframes_error,
+        },
         "source": {
             "name": row.source_name,
             "sha256": row.source_sha256,
@@ -410,6 +494,14 @@ def as_list_dict(row: Transcription) -> dict[str, Any]:
             "failure_policy": row.normalization_failure_policy,
             "error": row.normalization_error,
         },
+        # A count, never the frames: this is attached to a listing that draws
+        # one line per row, and the paths are only useful to a caller that is
+        # going to open the record anyway.
+        "keyframes": {
+            "requested": row.keyframes_options is not None,
+            "count": len(row.keyframes) if row.keyframes else 0,
+            "error": row.keyframes_error,
+        },
         "source": {
             "name": row.source_name,
             "sha256": row.source_sha256,
@@ -423,6 +515,8 @@ def as_list_dict(row: Transcription) -> dict[str, Any]:
 
 
 __all__ = [
+    "KEYFRAME_DEFAULTS",
+    "KEYFRAME_SETTINGS",
     "LIVE_STATES",
     "MODEL",
     "NORMALIZER",
@@ -436,6 +530,7 @@ __all__ = [
     "delete_settled",
     "fail",
     "get",
+    "keyframes_options",
     "latest_for_downloads",
     "mark_running",
     "prepare",

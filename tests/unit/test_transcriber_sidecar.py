@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import pytest
 from docker.transcriber import app as sidecar
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 
 class FakeBackend:
@@ -574,3 +575,339 @@ def test_a_missing_file_inside_the_root_is_refused(tmp_path, monkeypatch):
 
 def test_a_logged_field_cannot_start_a_new_line():
     assert sidecar._loggable("abc\r\nforged=1") == "abc  forged=1"
+
+
+def _ffmpeg(
+    command: list[str], *, stdout: bytes = b"", stderr: bytes = b"", returncode: int = 0
+) -> subprocess.CompletedProcess:
+    return subprocess.CompletedProcess(command, returncode, stdout=stdout, stderr=stderr)
+
+
+def test_the_sidecar_and_the_api_agree_on_the_keyframe_defaults():
+    """Two surfaces describe these defaults; a drift would make the document lie."""
+    from dtk.api.routes.schemas import KeyframesRequest
+    from dtk.services.transcriptions import KEYFRAME_DEFAULTS
+
+    defaults = sidecar.KeyframeRequest().model_dump()
+
+    assert defaults == KeyframesRequest().model_dump()
+    assert defaults == KEYFRAME_DEFAULTS
+
+
+def test_an_unknown_keyframe_setting_is_rejected():
+    with pytest.raises(ValidationError):
+        sidecar.KeyframeRequest(bitrate="high")
+
+
+def test_keyframes_true_and_false_are_the_shorthand_for_defaults_and_off():
+    base = {"id": "a" * 32, "path": "post/video.mp4", "model": sidecar.MODEL_NAME}
+
+    assert sidecar.JobRequest(**base).keyframes is None
+    assert sidecar.JobRequest(**base, keyframes=False).keyframes is None
+    assert sidecar.JobRequest(**base, keyframes=True).keyframes == sidecar.KeyframeRequest()
+    assert sidecar.JobRequest(**base, keyframes={"max_frames": 4}).keyframes == (
+        sidecar.KeyframeRequest(max_frames=4)
+    )
+
+
+def test_a_keyframe_setting_outside_its_bounds_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(sidecar, "KEYFRAME_ROOT", tmp_path / "keyframes")
+    with TestClient(sidecar.create_app(FakeBackend())) as client:
+        response = client.post(
+            "/jobs",
+            json={
+                "id": "c" * 32,
+                "path": "post/video.mp4",
+                "model": sidecar.MODEL_NAME,
+                "keyframes": {"max_frames": 0},
+            },
+        )
+    assert response.status_code == 422
+
+
+def test_scene_times_are_read_from_ffmpeg_metadata_output():
+    output = (
+        "frame:0    pts:0       pts_time:0\n"
+        "lavfi.scene_score=0.000000\n"
+        "frame:96   pts:2457    pts_time:2.457\n"
+        "lavfi.scene_score=0.412000\n"
+    )
+    assert sidecar._scene_times_ms(output) == [0, 2457]
+
+
+def test_the_clip_length_is_read_from_ffmpeg_itself():
+    header = "  Duration: 00:01:03.50, start: 0.000000, bitrate: 1234 kb/s\n"
+    assert sidecar._duration_ms(header) == 63_500
+    # A stream whose length ffmpeg cannot know prints no header; 0 is "unknown",
+    # not a length, and the caller falls back to what the speech decode measured.
+    assert sidecar._duration_ms("Input #0, mov,mp4,m4a,3gp,3g2,mj2\n") == 0
+
+
+def test_plan_keyframes_keeps_scene_changes_and_the_periodic_tick():
+    options = sidecar.KeyframeRequest(max_frames=32, interval_ms=10_000)
+
+    times = sidecar.plan_keyframes([2_500], 31_000, options)
+
+    assert times == [0, 2_500, 10_000, 20_000, 30_000]
+
+
+def test_plan_keyframes_collapses_candidates_within_a_second():
+    """A cut is detected on several adjacent frames; the first of them wins."""
+    options = sidecar.KeyframeRequest(max_frames=32, interval_ms=1_000)
+
+    times = sidecar.plan_keyframes([2_000, 2_040, 2_080, 4_000], 5_000, options)
+
+    assert times == [0, 1_000, 2_000, 3_000, 4_000]
+
+
+def test_plan_keyframes_thins_evenly_to_the_cap_and_keeps_the_end():
+    options = sidecar.KeyframeRequest(max_frames=4, interval_ms=1_000)
+
+    times = sidecar.plan_keyframes([], 10_000, options)
+
+    assert times == [0, 3_000, 6_000, 9_000]
+
+
+def test_plan_keyframes_keeps_only_the_first_frame_when_the_cap_is_one():
+    options = sidecar.KeyframeRequest(max_frames=1, interval_ms=1_000)
+
+    assert sidecar.plan_keyframes([], 5_000, options) == [0]
+
+
+def test_plan_keyframes_drops_a_scene_timestamp_past_the_end():
+    options = sidecar.KeyframeRequest(max_frames=32, interval_ms=10_000)
+
+    assert sidecar.plan_keyframes([9_000], 5_000, options) == [0]
+
+
+def test_plan_keyframes_returns_nothing_when_there_is_no_length_and_no_cut():
+    assert sidecar.plan_keyframes([], 0, sidecar.KeyframeRequest()) == []
+
+
+def test_plan_keyframes_still_uses_a_cut_when_the_length_is_unknown():
+    assert sidecar.plan_keyframes([2_500], 0, sidecar.KeyframeRequest()) == [2_500]
+
+
+def test_extract_keyframes_writes_each_frame_through_a_partial_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(sidecar, "KEYFRAME_ROOT", tmp_path / "keyframes")
+    media = tmp_path / "video.mp4"
+    media.write_bytes(b"video")
+    directory = tmp_path / "keyframes" / "douyin" / "author" / "post"
+    directory.mkdir(parents=True)
+    stale = directory / "frame-009.jpg"
+    stale.write_bytes(b"an earlier, longer run")
+    calls: list[list[str]] = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        if "null" in command:
+            return _ffmpeg(
+                command,
+                stdout=b"frame:96 pts:2457 pts_time:2.457\nlavfi.scene_score=0.412000\n",
+                stderr=b"  Duration: 00:00:20.00, start: 0.000000, bitrate: 1 kb/s\n",
+            )
+        Path(command[-1]).write_bytes(b"\xff\xd8\xff")
+        return _ffmpeg(command)
+
+    frames = sidecar.extract_keyframes(
+        media,
+        "douyin/author/post",
+        sidecar.KeyframeRequest(max_frames=4, interval_ms=10_000),
+        ffmpeg="/opt/imageio/ffmpeg",
+        run=run,
+    )
+
+    assert frames == [
+        {"time_ms": 0, "path": "douyin/author/post/frame-001.jpg"},
+        {"time_ms": 2_457, "path": "douyin/author/post/frame-002.jpg"},
+        {"time_ms": 10_000, "path": "douyin/author/post/frame-003.jpg"},
+    ]
+    assert not stale.exists()
+    assert sorted(entry.name for entry in directory.iterdir()) == [
+        "frame-001.jpg",
+        "frame-002.jpg",
+        "frame-003.jpg",
+    ]
+    # The scan runs once, then one decode per chosen frame, all through the
+    # binary the image ships.
+    assert [command[0] for command in calls] == ["/opt/imageio/ffmpeg"] * 4
+    assert calls[0][-1] == "-"
+    assert "select='gt(scene,0.300)'" in calls[0][calls[0].index("-vf") + 1]
+    assert calls[1][-1].endswith("frame-001.jpg.part.jpg")
+    assert "-ss" in calls[1] and calls[1][calls[1].index("-ss") + 1] == "0.000"
+
+
+def test_extract_keyframes_stops_between_frames_when_the_job_is_cancelled(tmp_path, monkeypatch):
+    monkeypatch.setattr(sidecar, "KEYFRAME_ROOT", tmp_path / "keyframes")
+    media = tmp_path / "video.mp4"
+    media.write_bytes(b"video")
+    extracted: list[str] = []
+
+    def run(command, **kwargs):
+        if "null" in command:
+            return _ffmpeg(
+                command,
+                stderr=b"  Duration: 00:00:30.00, start: 0.000000, bitrate: 1 kb/s\n",
+            )
+        extracted.append(command[-1])
+        Path(command[-1]).write_bytes(b"\xff\xd8\xff")
+        return _ffmpeg(command)
+
+    def check() -> None:
+        if len(extracted) >= 1:
+            raise sidecar.JobCancelled()
+
+    with pytest.raises(sidecar.JobCancelled):
+        sidecar.extract_keyframes(
+            media,
+            "douyin/author/post",
+            sidecar.KeyframeRequest(max_frames=32, interval_ms=10_000),
+            ffmpeg="/opt/imageio/ffmpeg",
+            run=run,
+            check=check,
+        )
+    assert len(extracted) == 1
+
+
+def test_a_keyframe_directory_outside_the_root_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(sidecar, "KEYFRAME_ROOT", tmp_path / "keyframes")
+
+    with pytest.raises(RuntimeError, match="escapes the keyframe root"):
+        sidecar._keyframe_dir("../elsewhere")
+
+
+def test_a_failing_ffmpeg_surfaces_as_a_keyframe_error(tmp_path):
+    media = tmp_path / "video.mp4"
+    media.write_bytes(b"video")
+
+    def run(command, **kwargs):
+        if "null" in command:
+            return _ffmpeg(
+                command,
+                stderr=b"  Duration: 00:00:05.00, start: 0.000000, bitrate: 1 kb/s\n",
+            )
+        return _ffmpeg(command, stderr=b"Error opening output file\n", returncode=1)
+
+    with pytest.raises(RuntimeError, match="Error opening output file"):
+        sidecar.extract_keyframes(
+            media,
+            "douyin/author/post",
+            sidecar.KeyframeRequest(interval_ms=10_000),
+            ffmpeg="/opt/imageio/ffmpeg",
+            run=run,
+        )
+
+
+def test_a_keyframe_error_never_reports_the_container_keyframe_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(sidecar, "KEYFRAME_ROOT", tmp_path / "keyframes")
+    exc = RuntimeError(f"cannot write {tmp_path / 'keyframes' / 'douyin' / 'frame-001.jpg'}")
+
+    assert str(tmp_path) not in sidecar._safe_error(exc)
+    assert "<keyframe-root>" in sidecar._safe_error(exc)
+
+
+def test_a_job_that_asks_for_keyframes_returns_them_with_the_transcript(tmp_path, monkeypatch):
+    media = tmp_path / "douyin" / "author" / "post"
+    media.mkdir(parents=True)
+    (media / "video.mp4").write_bytes(b"video")
+    monkeypatch.setattr(sidecar, "MEDIA_ROOT", tmp_path)
+    monkeypatch.setattr(sidecar, "KEYFRAME_ROOT", tmp_path / "keyframes")
+    monkeypatch.setattr(sidecar, "_ffmpeg_exe", lambda: "/opt/imageio/ffmpeg")
+    asked: dict[str, object] = {}
+
+    def fake_extract(source, relative_dir, options, **kwargs):
+        asked["source"] = source
+        asked["relative_dir"] = relative_dir
+        asked["options"] = options
+        asked["duration_ms"] = kwargs["duration_ms"]
+        return [{"time_ms": 0, "path": "douyin/author/post/frame-001.jpg"}]
+
+    monkeypatch.setattr(sidecar, "extract_keyframes", fake_extract)
+    app = sidecar.create_app(FakeBackend())
+    job_id = "b" * 32
+    payload = {
+        "id": job_id,
+        "path": "douyin/author/post/video.mp4",
+        "model": sidecar.MODEL_NAME,
+        "keyframes": {"max_frames": 4},
+    }
+
+    with TestClient(app) as client:
+        assert client.post("/jobs", json=payload).status_code == 202
+        result = _done(client, job_id)
+
+    assert result["text"] == "text from video.mp4"
+    assert result["keyframes_requested"] is True
+    assert result["keyframes"] == [{"time_ms": 0, "path": "douyin/author/post/frame-001.jpg"}]
+    assert result["keyframes_error"] is None
+    assert asked["relative_dir"] == "douyin/author/post"
+    assert asked["options"].max_frames == 4
+    # The frames sit beside the post's own directory, so the transcript's
+    # measured length is what the periodic tick counts against.
+    assert asked["duration_ms"] == 1234
+
+
+def test_a_keyframe_failure_keeps_the_transcript_and_reports_the_error(tmp_path, monkeypatch):
+    media = tmp_path / "media" / "douyin" / "author" / "post"
+    media.mkdir(parents=True)
+    (media / "video.mp4").write_bytes(b"video")
+    monkeypatch.setattr(sidecar, "MEDIA_ROOT", tmp_path / "media")
+    monkeypatch.setattr(sidecar, "KEYFRAME_ROOT", tmp_path / "keyframes")
+    monkeypatch.setattr(sidecar, "_ffmpeg_exe", lambda: "/opt/imageio/ffmpeg")
+
+    def fake_extract(source, relative_dir, options, **kwargs):
+        raise RuntimeError(f"cannot write {tmp_path / 'keyframes' / 'douyin' / 'x.jpg'}")
+
+    monkeypatch.setattr(sidecar, "extract_keyframes", fake_extract)
+    app = sidecar.create_app(FakeBackend())
+    job_id = "d" * 32
+    payload = {
+        "id": job_id,
+        "path": "douyin/author/post/video.mp4",
+        "model": sidecar.MODEL_NAME,
+        "keyframes": True,
+    }
+
+    with TestClient(app) as client:
+        assert client.post("/jobs", json=payload).status_code == 202
+        result = _done(client, job_id)
+
+    assert result["state"] == "done"
+    assert result["text"] == "text from video.mp4"
+    assert result["keyframes"] is None
+    assert "<keyframe-root>" in result["keyframes_error"]
+    assert str(tmp_path) not in result["keyframes_error"]
+
+
+def test_a_job_that_asks_for_no_keyframes_extracts_none(tmp_path, monkeypatch):
+    media = tmp_path / "douyin" / "author" / "post"
+    media.mkdir(parents=True)
+    (media / "video.mp4").write_bytes(b"video")
+    monkeypatch.setattr(sidecar, "MEDIA_ROOT", tmp_path)
+    monkeypatch.setattr(sidecar, "KEYFRAME_ROOT", tmp_path / "keyframes")
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("keyframes were extracted for a job that did not ask")
+
+    monkeypatch.setattr(sidecar, "extract_keyframes", refuse)
+    app = sidecar.create_app(FakeBackend())
+    job_id = "e" * 32
+
+    with TestClient(app) as client:
+        assert (
+            client.post(
+                "/jobs",
+                json={
+                    "id": job_id,
+                    "path": "douyin/author/post/video.mp4",
+                    "model": sidecar.MODEL_NAME,
+                },
+            ).status_code
+            == 202
+        )
+        result = _done(client, job_id)
+
+    assert result["text"] == "text from video.mp4"
+    assert result["keyframes_requested"] is False
+    assert result["keyframes"] is None
+    assert result["keyframes_error"] is None

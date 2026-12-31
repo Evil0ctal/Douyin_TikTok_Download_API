@@ -70,6 +70,7 @@ async def test_completed_result_is_refreshed_before_serialization(
         normalization_requested=True,
         normalization_failure_policy="fallback",
         model="paraformer-zh-large-onnx-int8",
+        keyframes_options=None,
     )
     download = SimpleNamespace(files_removed_at=None, directory="douyin/author/post")
     session = FakeSession(download)
@@ -122,6 +123,7 @@ async def test_existing_sidecar_result_is_reused_without_resubmission(
         normalization_requested=False,
         normalization_failure_policy=None,
         model="paraformer-zh-large-onnx-int8",
+        keyframes_options=None,
     )
     download = SimpleNamespace(files_removed_at=None, directory="douyin/author/post")
     session = FakeSession(download)
@@ -180,6 +182,7 @@ async def test_running_progress_is_published_then_cleared(
         normalization_requested=True,
         normalization_failure_policy="fallback",
         model="paraformer-zh-large-onnx-int8",
+        keyframes_options=None,
     )
     session = FakeSession(SimpleNamespace(files_removed_at=None, directory="post"))
 
@@ -302,6 +305,7 @@ def _row(state: str = "running") -> SimpleNamespace:
         normalization_requested=True,
         normalization_failure_policy="fallback",
         model="paraformer-zh-large-onnx-int8",
+        keyframes_options=None,
     )
 
 

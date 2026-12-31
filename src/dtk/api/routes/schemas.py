@@ -585,6 +585,43 @@ class DownloadRequest(Body):
     )
 
 
+class KeyframesRequest(Body):
+    """How to pick frames, when a transcription asks for keyframes.
+
+    Sent as the value of `keyframes`; `true` in its place asks for the defaults
+    below. Every field has a default, so `{}` is the same as `true`.
+
+    The defaults are also the transcriber's own, and
+    `tests/unit/test_transcriber_sidecar.py` keeps the two equal: this side is
+    what the document shows, that side is what actually runs.
+    """
+
+    max_frames: int = Field(
+        default=32,
+        ge=1,
+        le=128,
+        description="Most frames to keep. A longer video is thinned evenly rather than cut short.",
+    )
+    interval_ms: int = Field(
+        default=10_000,
+        ge=1_000,
+        le=600_000,
+        description=(
+            "Take one frame every this many milliseconds regardless of what is on screen. "
+            "Scene detection alone misses a video with no cuts."
+        ),
+    )
+    scene_threshold: float = Field(
+        default=0.30,
+        ge=0.05,
+        le=1.0,
+        description=(
+            "How different a frame has to be from the one before it to count as a new shot. "
+            "Lower catches a slide that changed one line; too low turns a pan into cuts."
+        ),
+    )
+
+
 class TranscriptionRequest(Body):
     """Start or reuse a transcription for one stored video."""
 
@@ -596,6 +633,14 @@ class TranscriptionRequest(Body):
     refresh: bool = Field(
         default=False,
         description="Create a new transcription instead of reusing a completed match.",
+    )
+    keyframes: bool | KeyframesRequest = Field(
+        default=False,
+        description=(
+            "Also extract keyframes from the video, in the same job. `true` takes the "
+            "defaults, an object tunes them. Off by default: the frames cost disk and "
+            "time, and only a caller with a multimodal model has a use for them."
+        ),
     )
 
 

@@ -44,6 +44,7 @@ async def start(
     refresh: bool,
     requested_by: uuid.UUID | None = None,
     is_demo: bool = False,
+    keyframes: dict[str, Any] | None = None,
 ) -> TranscriptionStart:
     """Create or reuse a transcription, then commit and publish its task."""
     try:
@@ -54,6 +55,7 @@ async def start(
             normalization_failure_policy=normalization_failure_policy,
             refresh=refresh,
             requested_by=requested_by,
+            keyframes=keyframes,
         )
     except IntegrityError:
         # `ux_transcriptions_in_flight` refused the insert: another request for
@@ -68,6 +70,7 @@ async def start(
             normalization_failure_policy=normalization_failure_policy,
             refresh=False,
             requested_by=requested_by,
+            keyframes=keyframes,
         )
     if reused is not None:
         return TranscriptionStart(row=row, reused=reused)
@@ -105,6 +108,7 @@ async def start(
         transcription_id=str(row.id),
         download_id=str(download_id),
         normalize=normalize,
+        keyframes=keyframes is not None,
     )
     return TranscriptionStart(row=row, reused=None)
 

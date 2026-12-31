@@ -259,6 +259,10 @@ services:
       # indexing and serving are both reads; a download is deleted through the
       # downloader, which owns the writes.
       - media-data:/var/lib/dtk/media:ro
+      # Read-only, and for the same reason as the media volume: the API serves
+      # a keyframe to whoever is allowed to read the transcription that
+      # produced it, and never writes one. The transcriber is the only writer.
+      - keyframe-data:/var/lib/dtk/keyframes:ro
       # Read-only, and only so the disk guard can measure the volume the
       # database lives on (src/dtk/ops/capacity.py). Postgres keeps its data
       # directory at 0700 under its own uid, so this process can measure the
@@ -309,12 +313,13 @@ services:
     volumes:
       # Repeated because naming any volume replaces the anchor's list.
       - backup-data:/var/lib/dtk/backups
-      # Both read-only, and only for the disk guard's maintenance check, which
-      # runs here: without them it never saw the volumes the media and the
-      # database fill, and measured the image's own layer instead (#834). The
-      # worker serves no file and writes neither.
+      # All three read-only, and only for the disk guard's maintenance check,
+      # which runs here: without them it never saw the volumes the media, the
+      # keyframes and the database fill, and measured the image's own layer
+      # instead (#834). The worker serves no file and writes none of them.
       - media-data:/var/lib/dtk/media:ro
       - postgres-data:/var/lib/dtk/postgres:ro
+      - keyframe-data:/var/lib/dtk/keyframes:ro
     networks:
       - data
       - edge
@@ -610,12 +615,22 @@ services:
       DTK_REDIS_URL: ""
       DTK_TRANSCRIBER_MODEL_DIR: /models/funasr
       DTK_TRANSCRIBER_MEDIA_ROOT: /var/lib/dtk/media
+      DTK_TRANSCRIBER_KEYFRAME_ROOT: /var/lib/dtk/keyframes
     expose:
       - "9200"
     networks:
       - compute
     volumes:
       - media-data:/var/lib/dtk/media:ro
+      # The one mount this container may write to, and it holds nothing but
+      # derived frames. Read-write on media-data would have been simpler - the
+      # frames would then sit beside the video and be evicted with it - but the
+      # media volume is mounted read-only here deliberately: this is the
+      # component that runs ffmpeg and ONNX over media it did not choose, and
+      # the downloader is the only thing that writes to the archive. A frame
+      # volume of its own keeps that true and bounds what a compromised
+      # transcriber could overwrite to frames it produced itself.
+      - keyframe-data:/var/lib/dtk/keyframes
       - ${DTK_TRANSCRIBER_MODEL_PATH:-./models/funasr-onnx}:/models/funasr:ro
     read_only: true
     tmpfs:
@@ -666,3 +681,9 @@ volumes:
   # can hand a stored file to a browser behind `media:read`. The worker still
   # only indexes what is stored and never opens a file.
   media-data:
+  # Keyframes extracted during transcription: one directory per post, mirroring
+  # the media layout. Written by the transcriber, read by the api. A volume of
+  # its own rather than a directory inside media-data, so that the read-only
+  # mount the transcriber has on the archive stays read-only. The downloader
+  # never touches it and the worker never opens it.
+  keyframe-data:
