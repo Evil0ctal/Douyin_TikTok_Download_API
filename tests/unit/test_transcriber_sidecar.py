@@ -55,7 +55,7 @@ def test_runtime_dependencies_pin_portable_onnx_pipeline():
     ).read_text(encoding="utf-8")
     assert "funasr-onnx==0.4.3" in requirements
     assert "imageio-ffmpeg==0.6.0" in requirements
-    assert "onnxruntime==1.23.2" in requirements
+    assert "onnxruntime==1.25.1" in requirements
     assert "wetext==0.1.8" in requirements
 
 
