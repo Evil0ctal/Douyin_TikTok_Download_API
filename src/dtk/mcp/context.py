@@ -85,6 +85,7 @@ class TranscriptionGateway(Protocol):
         refresh: bool,
         requested_by: Any | None,
         is_demo: bool = False,
+        keyframes: bool = False,
     ) -> tuple[dict[str, Any], str | None]: ...
 
     async def get(self, transcription_id: str) -> dict[str, Any]: ...

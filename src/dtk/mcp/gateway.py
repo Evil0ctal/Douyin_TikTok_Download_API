@@ -118,6 +118,7 @@ class ServiceTranscriptionGateway:
         refresh: bool,
         requested_by: Any | None,
         is_demo: bool = False,
+        keyframes: bool = False,
     ) -> tuple[dict[str, Any], str | None]:
         try:
             parsed_download = uuid.UUID(download_id)
@@ -136,6 +137,7 @@ class ServiceTranscriptionGateway:
                 refresh=refresh,
                 requested_by=requested_by,
                 is_demo=is_demo,
+                keyframes=transcription_service.keyframes_options(keyframes),
             )
             return transcription_service.as_dict(started.row, reused=started.reused), started.reused
 

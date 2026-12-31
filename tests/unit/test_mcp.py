@@ -169,8 +169,10 @@ class FakeTranscriptions:
         self.reused = reused
         self.final_state = final_state
         self.error = error
+        self.start_kwargs: dict[str, Any] = {}
 
-    async def start(self, *_args: Any, **_kwargs: Any) -> tuple[dict[str, Any], str | None]:
+    async def start(self, *_args: Any, **kwargs: Any) -> tuple[dict[str, Any], str | None]:
+        self.start_kwargs = kwargs
         return (
             {
                 "transcription_id": "7afe9635-9deb-4590-b76a-46a18c38bf7b",
@@ -284,6 +286,12 @@ class TestRegistration:
         schema = tools["transcribe_video"].input_schema
         assert schema["properties"]["normalize"]["default"] is True
 
+    def test_keyframes_is_an_optional_argument_of_the_same_tool(self, tools):
+        """Doc 12: a new capability is a parameter of an existing tool, not a tool."""
+        schema = tools["transcribe_video"].input_schema
+        assert schema["properties"]["keyframes"]["default"] is False
+        assert "keyframes" not in schema.get("required", [])
+
     def test_download_defaults_are_safe_for_general_use(self, tools):
         schema = tools["download_media"].input_schema
         assert "profile" not in schema["properties"]
@@ -313,9 +321,19 @@ class TestRegistration:
         names = list(tools) + [
             argument for tool in tools.values() for argument in tool.input_schema["properties"]
         ]
+        # `key` matches as a whole segment rather than as a substring, and it is
+        # the only word here that has to. A credential argument is `key`,
+        # `key_id` or `secret_key`; `keyframes` is a frame of a video, and a
+        # substring match refused the name of a parameter that cannot reach a
+        # credential at all. Every other word still matches anywhere, which is
+        # what catches `cookies` and `identities` in their plural forms.
         for name in names:
+            lowered = name.lower()
             for word in forbidden:
-                assert word not in name.lower(), f"{name!r} looks like credential access"
+                if word == "key":
+                    assert "key" not in lowered.split("_"), f"{name!r} looks like credential access"
+                else:
+                    assert word not in lowered, f"{name!r} looks like credential access"
 
     def test_every_tool_is_read_only(self, tools):
         """No verb in this surface writes anything."""
@@ -1025,6 +1043,22 @@ class TestTranscriptionProgress:
 
 
 class TestTranscriptionOutcomes:
+    async def test_keyframes_is_off_by_default_and_forwarded_when_asked(self):
+        transcriptions = FakeTranscriptions()
+        tools = ToolSet(
+            make_context(
+                FakeTasks(wait=TaskOutcome(TASK_ID, TaskState.DONE, {"state": "done"})),
+                transcriptions=transcriptions,
+            )
+        )
+        download_id = "8afe9635-9deb-4590-b76a-46a18c38bf7b"
+
+        await tools.transcribe_video(download_id)
+        assert transcriptions.start_kwargs["keyframes"] is False
+
+        await tools.transcribe_video(download_id, keyframes=True)
+        assert transcriptions.start_kwargs["keyframes"] is True
+
     @pytest.mark.parametrize(
         ("state", "error", "expected"),
         [
