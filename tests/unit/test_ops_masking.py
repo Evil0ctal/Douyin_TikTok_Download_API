@@ -115,3 +115,27 @@ class TestWithoutProxyCredentials:
     def test_nothing_to_scrub_is_left_alone(self) -> None:
         assert masking.without_proxy_credentials(None, self.URL) is None
         assert masking.without_proxy_credentials("connect timeout", self.URL) == "connect timeout"
+
+    def test_at_sign_in_path_is_not_treated_as_userinfo(self) -> None:
+        url = "http://proxy.example:8080/@alice"
+        text = f"connect failed to {url}"
+        assert masking.without_proxy_credentials(text, url) == text
+
+
+class TestMaskUrlAndEndpoint:
+    """Bracketed IPv6 hosts and malformed ports in URL masking helpers."""
+
+    def test_mask_url_preserves_ipv6_brackets(self) -> None:
+        assert masking.mask_url("http://alice:s3cret@[::1]:8080") == "http://al***:***@[::1]:8080"
+        assert masking.mask_url("http://alice@[2001:db8::1]") == "http://al***@[2001:db8::1]"
+
+    def test_mask_endpoint_preserves_ipv6_brackets(self) -> None:
+        assert (
+            masking.mask_endpoint("https://[2001:db8::1]:8443/secret")
+            == "https://[2001:db8::1]:8443/***"
+        )
+        assert masking.mask_endpoint("https://[2001:db8::1]/secret") == "https://[2001:db8::1]/***"
+
+    def test_invalid_port_returns_mask_instead_of_raising(self) -> None:
+        assert masking.mask_url("http://alice:s3cret@proxy.example:abc") == masking.MASK
+        assert masking.mask_endpoint("https://example.com:abc/hook") == masking.MASK
