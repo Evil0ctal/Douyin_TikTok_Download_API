@@ -97,6 +97,7 @@ def mask_url(url: str | None) -> str:
         return ABSENT
     try:
         parts = urlsplit(text)
+        port = parts.port
     except ValueError:
         return MASK
     if not parts.scheme or not parts.netloc:
@@ -106,8 +107,10 @@ def mask_url(url: str | None) -> str:
     if parts.username is None:
         return text
     host = parts.hostname or ""
-    if parts.port is not None:
-        host = f"{host}:{parts.port}"
+    if ":" in host:
+        host = f"[{host}]"
+    if port is not None:
+        host = f"{host}:{port}"
     user = mask_secret(parts.username, keep=2)
     authority = f"{user}:{MASK}@{host}" if parts.password is not None else f"{user}@{host}"
     return urlunsplit((parts.scheme, authority, parts.path, parts.query, parts.fragment))
@@ -128,13 +131,14 @@ def mask_endpoint(url: str | None) -> str:
         return ABSENT
     try:
         parts = urlsplit(text)
+        port = parts.port
     except ValueError:
         return MASK
     if not parts.scheme or not parts.hostname:
         return MASK
-    host = parts.hostname
-    if parts.port is not None:
-        host = f"{host}:{parts.port}"
+    host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
+    if port is not None:
+        host = f"{host}:{port}"
     tail = "/" + MASK if (parts.path.strip("/") or parts.query or parts.fragment) else ""
     return f"{parts.scheme}://{host}{tail}"
 
@@ -200,7 +204,11 @@ def without_proxy_credentials(text: str | None, url: str) -> str | None:
     if not text:
         return text
     cleaned = text.replace(url, mask_url(url))
-    userinfo = url.partition("://")[2].rpartition("@")[0]
+    try:
+        authority = urlsplit(url).netloc
+    except ValueError:
+        authority = ""
+    userinfo = authority.rpartition("@")[0]
     if userinfo:
         cleaned = cleaned.replace(f"{userinfo}@", "").replace(userinfo, "")
         password = userinfo.partition(":")[2]
